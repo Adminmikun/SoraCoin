@@ -66,15 +66,15 @@ public final class ConfigManager {
     }
 
     public String defaultDepositReason() {
-        return config().getString("general.default-deposit-reason", "Nạp ngày {date} ({time})");
+        return config().getString("general.default-deposit-reason", "Không có");
     }
 
     public String defaultGiveReason() {
-        return config().getString("general.default-give-reason", "Admin cộng ngày {date} ({time})");
+        return config().getString("general.default-give-reason", "Không có");
     }
 
     public String defaultTakeReason() {
-        return config().getString("general.default-take-reason", "Tiêu dùng ngày {date} ({time})");
+        return config().getString("general.default-take-reason", "Không có");
     }
 
     public double payTaxRate() {
@@ -102,36 +102,38 @@ public final class ConfigManager {
         return Math.max(10, config().getInt("storage.leaderboard-refresh-seconds", 60));
     }
 
-    public String codePrefix() {
-        return config().getString("redeem-code.prefix", "SORA");
+    public boolean broadcastOnPackageGrant() {
+        return config().getBoolean("package-grant.broadcast-on-grant", true);
     }
 
-    public int codeSegments() {
-        return config().getInt("redeem-code.segments", 2);
+    public List<String> onPackageGrantCommands() {
+        return config().getStringList("package-grant.on-package-grant-commands");
     }
 
-    public int codeSegmentLength() {
-        return config().getInt("redeem-code.segment-length", 4);
+    public boolean flashOffersEnabled() {
+        return config().getBoolean("flash-offers.enabled", true);
     }
 
-    public int maxFailedCodeAttempts() {
-        return Math.max(1, config().getInt("redeem-code.max-failed-attempts", 5));
+    public int flashOfferCheckIntervalMinutes() {
+        return Math.max(5, config().getInt("flash-offers.check-interval-minutes", 30));
     }
 
-    public int failedCodeWindowMinutes() {
-        return Math.max(1, config().getInt("redeem-code.failed-window-minutes", 10));
+    public double flashOfferDropChancePercent() {
+        double v = config().getDouble("flash-offers.drop-chance-percent", 25.0);
+        return Math.max(0.0, Math.min(100.0, v));
     }
 
-    public int codeLockoutMinutes() {
-        return Math.max(1, config().getInt("redeem-code.lockout-minutes", 15));
+    public int flashOfferMinDurationHours() {
+        return Math.max(1, Math.min(24 * 365, config().getInt("flash-offers.min-duration-hours", 12)));
     }
 
-    public int chatInputTimeoutSeconds() {
-        return Math.max(10, config().getInt("redeem-code.chat-input-timeout-seconds", 30));
+    public int flashOfferMaxDurationHours() {
+        int min = flashOfferMinDurationHours();
+        return Math.max(min, Math.min(24 * 365, config().getInt("flash-offers.max-duration-hours", 24)));
     }
 
-    public List<String> onDepositCodeCommands() {
-        return config().getStringList("redeem-code.on-deposit-code-commands");
+    public int flashOfferCooldownHours() {
+        return Math.max(1, Math.min(24 * 365, config().getInt("flash-offers.cooldown-hours", 48)));
     }
 
     public long externalGuiDelayTicks() {
@@ -153,22 +155,6 @@ public final class ConfigManager {
 
     public boolean webhookLogAdminBalance() {
         return config().getBoolean("discord-webhook.log-admin-balance-changes", true);
-    }
-
-    public boolean webhookLogCodeCreate() {
-        return config().getBoolean("discord-webhook.log-code-create", true);
-    }
-
-    public boolean webhookLogCodeRedeem() {
-        return config().getBoolean("discord-webhook.log-code-redeem", true);
-    }
-
-    public boolean webhookLogCodeRevoke() {
-        return config().getBoolean("discord-webhook.log-code-revoke", true);
-    }
-
-    public boolean webhookLogRateLimit() {
-        return config().getBoolean("discord-webhook.log-rate-limit-alert", true);
     }
 
     public long largeTransactionThreshold() {

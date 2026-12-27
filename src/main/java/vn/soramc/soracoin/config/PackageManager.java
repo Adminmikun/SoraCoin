@@ -5,6 +5,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import vn.soramc.soracoin.SoraCoinPlugin;
+import vn.soramc.soracoin.model.FlashOfferTemplate;
 import vn.soramc.soracoin.model.PromoDealPackage;
 import vn.soramc.soracoin.model.TopUpPackage;
 import vn.soramc.soracoin.util.TimeUtil;
@@ -18,11 +19,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class PackageManager {
     private final SoraCoinPlugin plugin;
     private final ConfigManager configManager;
     private volatile Map<String, TopUpPackage> topUpPackages = Collections.emptyMap();
+    private volatile Map<String, FlashOfferTemplate> flashOffers = Collections.emptyMap();
     private volatile Map<String, PromoDealPackage> promoDeals = Collections.emptyMap();
 
     public PackageManager(SoraCoinPlugin plugin, ConfigManager configManager) {
@@ -59,10 +62,41 @@ public final class PackageManager {
                 }
                 Material mat = parseMaterial(sec.getString("material", "GOLD_INGOT"), Material.GOLD_INGOT);
                 String name = sec.getString("name", "&6" + key);
+                long priceVnd = Math.max(0L, sec.getLong("price-vnd", 0L));
+                long instantCoins = Math.max(0L, sec.getLong("instant-coins", 0L));
+                List<Long> dailyCoins = new ArrayList<>();
+                for (Long v : sec.getLongList("daily-coins")) {
+                    if (v != null && v > 0L) {
+                        dailyCoins.add(v);
+                    }
+                }
                 List<String> lore = sec.getStringList("lore");
                 String cmd = sec.getString("player-command", "");
                 List<String> chatLines = sec.getStringList("chat-lines");
-                loadedTopUps.put(key, new TopUpPackage(key, rawSlot, mat, name, List.copyOf(lore), cmd, List.copyOf(chatLines)));
+                loadedTopUps.put(key, new TopUpPackage(
+                        key, rawSlot, mat, name, priceVnd, instantCoins, List.copyOf(dailyCoins),
+                        List.copyOf(lore), cmd, List.copyOf(chatLines)
+                ));
+            }
+        }
+
+        Map<String, FlashOfferTemplate> loadedOffers = new LinkedHashMap<>();
+        ConfigurationSection offerSec = yaml.getConfigurationSection("flash-offers");
+        if (offerSec != null) {
+            for (String key : offerSec.getKeys(false)) {
+                ConfigurationSection sec = offerSec.getConfigurationSection(key);
+                if (sec == null) {
+                    continue;
+                }
+                Material mat = parseMaterial(sec.getString("material", "EMERALD"), Material.EMERALD);
+                String name = sec.getString("name", "&e&lƯU ĐÃI RIÊNG");
+                long priceVnd = Math.max(1000L, sec.getLong("price-vnd", 10000L));
+                long coinAmount = Math.max(1L, sec.getLong("coin-amount", 15L));
+                int weight = Math.max(1, sec.getInt("weight", 10));
+                List<String> lore = sec.getStringList("lore");
+                loadedOffers.put(key, new FlashOfferTemplate(
+                        key, mat, name, priceVnd, coinAmount, weight, List.copyOf(lore)
+                ));
             }
         }
 
@@ -76,8 +110,8 @@ public final class PackageManager {
                     continue;
                 }
                 int rawSlot = sec.getInt("slot", -1);
-                if (rawSlot < 0 || rawSlot >= 45) {
-                    plugin.getLogger().warning("packages.yml: promo-deals." + key + " has invalid slot " + rawSlot + " (must be 0..44, skipping).");
+                if (rawSlot < 27 || rawSlot >= 45) {
+                    plugin.getLogger().warning("packages.yml: promo-deals." + key + " has invalid slot " + rawSlot + " (must be 27..44, skipping).");
                     continue;
                 }
                 if (!usedDealSlots.add(rawSlot)) {
@@ -109,6 +143,7 @@ public final class PackageManager {
         }
 
         this.topUpPackages = Collections.unmodifiableMap(loadedTopUps);
+        this.flashOffers = Collections.unmodifiableMap(loadedOffers);
         this.promoDeals = Collections.unmodifiableMap(loadedDeals);
     }
 
@@ -116,8 +151,8 @@ public final class PackageManager {
         return new ArrayList<>(topUpPackages.values());
     }
 
-    public List<PromoDealPackage> promoDeals() {
-        return new ArrayList<>(promoDeals.values());
+    public TopUpPackage getTopUpById(String id) {
+        return topUpPackages.get(id);
     }
 
     public TopUpPackage getTopUpBySlot(int slot) {
@@ -127,6 +162,39 @@ public final class PackageManager {
             }
         }
         return null;
+    }
+
+    public List<FlashOfferTemplate> flashOffers() {
+        return new ArrayList<>(flashOffers.values());
+    }
+
+    public FlashOfferTemplate getFlashOfferById(String id) {
+        return flashOffers.get(id);
+    }
+
+    public FlashOfferTemplate pickRandomFlashOffer() {
+        List<FlashOfferTemplate> list = flashOffers();
+        if (list.isEmpty()) {
+            return null;
+        }
+        long totalWeight = 0L;
+        for (FlashOfferTemplate t : list) {
+            long w = Math.max(1, t.weight());
+            totalWeight = (totalWeight > Long.MAX_VALUE - w) ? Long.MAX_VALUE : totalWeight + w;
+        }
+        long roll = ThreadLocalRandom.current().nextLong(totalWeight);
+        long cursor = 0L;
+        for (FlashOfferTemplate t : list) {
+            cursor += Math.max(1, t.weight());
+            if (roll < cursor) {
+                return t;
+            }
+        }
+        return list.get(0);
+    }
+
+    public List<PromoDealPackage> promoDeals() {
+        return new ArrayList<>(promoDeals.values());
     }
 
     public PromoDealPackage getDealBySlot(int slot) {

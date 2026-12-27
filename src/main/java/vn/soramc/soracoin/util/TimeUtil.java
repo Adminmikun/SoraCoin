@@ -1,5 +1,6 @@
 package vn.soramc.soracoin.util;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -68,30 +69,34 @@ public final class TimeUtil {
 
         Matcher m = RELATIVE_PATTERN.matcher(trimmed);
         if (m.matches()) {
-            long value = Long.parseLong(m.group(1));
-            if (value <= 0) {
-                throw new IllegalArgumentException("Thời hạn phải lớn hơn 0.");
+            try {
+                long value = Long.parseLong(m.group(1));
+                if (value <= 0) {
+                    throw new IllegalArgumentException("Thời hạn phải lớn hơn 0.");
+                }
+                ZonedDateTime base = Instant.ofEpochMilli(nowMillis).atZone(zone);
+                return switch (m.group(2).toLowerCase(Locale.ROOT)) {
+                    case "m" -> base.plusMinutes(value).toInstant().toEpochMilli();
+                    case "h" -> base.plusHours(value).toInstant().toEpochMilli();
+                    case "d" -> base.plusDays(value).toInstant().toEpochMilli();
+                    case "w" -> base.plusWeeks(value).toInstant().toEpochMilli();
+                    default -> throw new IllegalArgumentException("Đơn vị thời gian không hợp lệ.");
+                };
+            } catch (NumberFormatException | DateTimeException | ArithmeticException ex) {
+                throw new IllegalArgumentException("Thời hạn vượt quá giới hạn hợp lệ: " + raw, ex);
             }
-            ZonedDateTime base = Instant.ofEpochMilli(nowMillis).atZone(zone);
-            return switch (m.group(2).toLowerCase(Locale.ROOT)) {
-                case "m" -> base.plusMinutes(value).toInstant().toEpochMilli();
-                case "h" -> base.plusHours(value).toInstant().toEpochMilli();
-                case "d" -> base.plusDays(value).toInstant().toEpochMilli();
-                case "w" -> base.plusWeeks(value).toInstant().toEpochMilli();
-                default -> throw new IllegalArgumentException("Đơn vị thời gian không hợp lệ.");
-            };
         }
 
         String rawTrim = raw.trim();
         try {
             LocalDate date = LocalDate.parse(rawTrim, DATE_FMT);
-            return date.atTime(23, 59, 59).atZone(zone).toInstant().toEpochMilli();
+            return date.atTime(23, 59, 59, 999_000_000).atZone(zone).toInstant().toEpochMilli();
         } catch (DateTimeParseException ignored) {
         }
 
         try {
             LocalDate date = LocalDate.parse(rawTrim, ISO_DATE_FMT);
-            return date.atTime(23, 59, 59).atZone(zone).toInstant().toEpochMilli();
+            return date.atTime(23, 59, 59, 999_000_000).atZone(zone).toInstant().toEpochMilli();
         } catch (DateTimeParseException ignored) {
         }
 

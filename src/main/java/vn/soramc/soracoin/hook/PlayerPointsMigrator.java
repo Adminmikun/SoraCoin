@@ -70,10 +70,10 @@ public final class PlayerPointsMigrator {
                         if (rawUuid == null || points <= 0) {
                             continue;
                         }
-                        UUID uuid;
-                        try {
-                            uuid = UUID.fromString(rawUuid);
-                        } catch (IllegalArgumentException ex) {
+                        UUID uuid = parseFlexibleUuid(rawUuid);
+                        if (uuid == null) {
+                            plugin.getLogger().warning("Skipped invalid PlayerPoints UUID: " + rawUuid);
+                            skipped++;
                             continue;
                         }
                         String safeName = (name == null || name.isBlank()) ? uuid.toString().substring(0, 8) : name;
@@ -83,9 +83,9 @@ public final class PlayerPointsMigrator {
                                     actor, reason, config.maxBalance(), now
                             );
                             if (migrated) {
-                                coinService.storage().findAccountByUuid(uuid).ifPresent(coinService::putCache);
+                                coinService.storage().findAccountByUuid(uuid).ifPresent(coinService::putCacheIfPresent);
                                 imported++;
-                                totalPoints += points;
+                                totalPoints = (totalPoints > Long.MAX_VALUE - points) ? Long.MAX_VALUE : totalPoints + points;
                             } else {
                                 skipped++;
                             }
@@ -102,6 +102,23 @@ public final class PlayerPointsMigrator {
                 return new MigrationResult(false, imported, skipped, totalPoints);
             }
         }, coinService.executor());
+    }
+
+    private static UUID parseFlexibleUuid(String raw) {
+        String trimmed = raw.trim();
+        try {
+            if (trimmed.length() == 32 && trimmed.indexOf('-') < 0) {
+                String dashed = trimmed.substring(0, 8) + "-"
+                        + trimmed.substring(8, 12) + "-"
+                        + trimmed.substring(12, 16) + "-"
+                        + trimmed.substring(16, 20) + "-"
+                        + trimmed.substring(20, 32);
+                return UUID.fromString(dashed);
+            }
+            return UUID.fromString(trimmed);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     private static String detectPointsTable(Connection c) throws SQLException {

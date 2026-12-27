@@ -3,7 +3,7 @@ version: '${project.version}'
 main: vn.soramc.soracoin.SoraCoinPlugin
 api-version: '26.2'
 author: SoraMC
-description: He thong tien te nap Sora Coin, Vi GUI, Lich Su Nap/Tieu, Top Coin, Goi Uu Dai va Code Nap 1 luot.
+description: He thong tien te nap Sora Coin, Vi GUI, Lich Su Nap/Tieu, Top Coin, The Nap Ngay va Thinh Uu Dai Rieng cho SoraMC.
 softdepend:
   - PlaceholderAPI
   - PlayerPoints
@@ -28,11 +28,8 @@ permissions:
   soracoin.history:
     description: Xem lich su nap va lich su tieu cua ban than
     default: true
-  soracoin.code.redeem:
-    description: Nhap code nap Sora Coin
-    default: true
   soracoin.packages:
-    description: Xem Goi Nap Moi va mua Goi Uu Dai
+    description: Xem Goi Nap Moi, The Nap va Uu Dai Rieng
     default: true
 
   soracoin.look.others:
@@ -41,13 +38,10 @@ permissions:
   soracoin.admin.log:
     description: Xem lich su nap/tieu cua nguoi khac
     default: op
-  soracoin.code.info:
-    description: Tra cuu thong tin ma nap
-    default: op
-  soracoin.code.list:
-    description: Xem danh sach ma nap
-    default: op
 
+  soracoin.admin.manage:
+    description: Mo GUI quan ly nguoi choi, cap goi nap, the ngay va tha thinh uu dai rieng
+    default: op
   soracoin.admin.give:
     description: Cong Sora Coin cho nguoi choi (give / giveall)
     default: op
@@ -59,12 +53,6 @@ permissions:
     default: op
   soracoin.admin.broadcast:
     description: Phat thong bao so du Sora Coin cua nguoi choi
-    default: op
-  soracoin.admin.code.create:
-    description: Tao ma nap don le hoac hang loat (taoma / gen)
-    default: op
-  soracoin.admin.code.revoke:
-    description: Thu hoi/huy ma nap chua su dung
     default: op
   soracoin.admin.migrate:
     description: Di chuyen du lieu tu PlayerPoints sang SoraCoin
@@ -79,8 +67,6 @@ permissions:
     children:
       soracoin.look.others: true
       soracoin.admin.log: true
-      soracoin.code.info: true
-      soracoin.code.list: true
 
   soracoin.admin.*:
     description: Toan quyen quan tri SoraCoin
@@ -90,14 +76,12 @@ permissions:
       soracoin.pay: true
       soracoin.top: true
       soracoin.history: true
-      soracoin.code.redeem: true
       soracoin.packages: true
       soracoin.staff: true
+      soracoin.admin.manage: true
       soracoin.admin.give: true
       soracoin.admin.take: true
       soracoin.admin.set: true
       soracoin.admin.broadcast: true
-      soracoin.admin.code.create: true
-      soracoin.admin.code.revoke: true
       soracoin.admin.migrate: true
       soracoin.admin.reload: true

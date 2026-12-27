@@ -1,119 +1,104 @@
 # ==========================================
-# SoraCoin v1.0.0 - Goi Nap Moi & Goi Uu Dai
+# SoraCoin v1.0.0 - Bang Gia Goi Nap & Thinh Uu Dai Rieng
 # Chuan giao dien SoraMC: Khong glass pane, toi uu Java & Bedrock
 # ==========================================
 
 topup-packages:
   goi_tan_thu:
-    slot: 10
-    material: "GOLD_NUGGET"
-    name: "&a&lGÓI TÂN THỦ - 20.000đ"
-    lore:
-      - "&7Nhận ngay: &e&l20 Sora Coin"
-      - "&7Phù hợp trải nghiệm mở khóa tiện ích cơ bản."
-      - ""
-      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
-    # Lenh chay phia nguoi choi (co delay 3 tick sau khi dong GUI de tuong thich Bedrock)
-    player-command: "nap"
-    chat-lines: []
-
-  goi_tiet_kiem:
-    slot: 12
-    material: "GOLD_INGOT"
-    name: "&b&lGÓI TIẾT KIỆM - 50.000đ"
-    lore:
-      - "&7Nhận ngay: &e&l50 Sora Coin"
-      - "&7Đủ mua ngay &6Rank VIP &7hoặc &dSoraPass Premium&7!"
-      - ""
-      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
-    player-command: "nap"
-    chat-lines: []
-
-  goi_dai_gia:
-    slot: 14
-    material: "GOLD_BLOCK"
-    name: "&6&lGÓI ĐẠI GIA - 200.000đ"
-    lore:
-      - "&7Nhận ngay: &e&l200 Sora Coin"
-      - "&7Tích lũy lên thẳng &6Top Đại Gia Nạp&7!"
-      - "&7Hỗ trợ nhận qua &fSoraNap &7hoặc &eCode Nạp 1 lượt&7."
-      - ""
-      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
-    player-command: "nap"
-    chat-lines: []
-
-  goi_tet_2027:
-    slot: 16
-    material: "NETHER_STAR"
-    name: "&c&lGÓI ĐẶC BIỆT TẾT 2027 - 500.000đ"
-    lore:
-      - "&7Nhận ngay: &e&l500 Sora Coin"
-      - "&7Ưu tiên nhận khuyến mãi sự kiện Tết Đinh Mùi 2027."
-      - "&7Liên hệ Admin qua Discord để nhận mã nạp nhanh."
-      - ""
-      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
-    player-command: "nap"
-    chat-lines:
-      - "&6&l[SoraCoin] &7Liên hệ Admin tại Discord SoraMC để chuyển khoản nhận Code Nạp 1 lượt!"
-
-promo-deals:
-  combo_tan_thu_1lan:
     slot: 11
-    material: "EMERALD"
-    name: "&a&lCOMBO TÂN THỦ (GIẢM 40%)"
-    price: 30
-    max-per-player: 1
-    global-stock: -1
-    # Dinh dang UTC+7: yyyy-MM-dd HH:mm (de trong = luon mo)
-    start-at: ""
-    end-at: ""
+    material: "GOLD_INGOT"
+    name: "&a&lGÓI TÂN THỦ - 25.000đ"
+    price-vnd: 25000
+    instant-coins: 30
+    daily-coins: []
     lore:
-      - "&7Giá ưu đãi: &e&l30 Sora Coin &8(Gốc 50 SC)"
-      - "&7Quà nhận được:"
-      - "&8• &f2x Chìa Khóa Spawner"
-      - "&8• &a$100,000 Money"
+      - "&7Giá gói: &a&l25.000đ"
+      - "&7Nhận ngay: &e&l30 Sora Coin"
+      - "&7(Cộng toàn bộ ngay sau khi Admin duyệt)"
       - ""
-      - "&7Giới hạn: &f%bought%/%max_player% lượt của bạn"
-      - "&e▶ Bấm để mua gói ưu đãi"
-    console-commands:
-      - "eco give %player% 100000"
+      - "&e▶ Bấm để xem hướng dẫn tạo Ticket Discord"
+    player-command: ""
+    chat-lines:
+      - "&6&l[SoraCoin] &eBạn chọn &aGói Tân Thủ (25.000đ → 30 Sora Coin)&e."
+      - "&7Vui lòng tạo &bTicket trên Discord Server SoraMC &7để Admin xác nhận và kích hoạt gói ngay!"
 
-  combo_cuoi_tuan:
+  the_tuan:
     slot: 13
-    material: "DIAMOND"
-    name: "&b&lCOMBO CUỐI TUẦN GIỚI HẠN"
-    price: 80
-    max-per-player: 2
-    global-stock: 20
-    start-at: ""
-    end-at: ""
+    material: "GOLD_BLOCK"
+    name: "&b&lGÓI THẺ TUẦN - 50.000đ"
+    price-vnd: 50000
+    instant-coins: 0
+    # Tong 100 Sora Coin chia 7 ngay dang nhap (Ngay 1 nhan 16 SC ngay khi kich hoat, 6 ngay sau moi ngay 14 SC)
+    daily-coins: [16, 14, 14, 14, 14, 14, 14]
     lore:
-      - "&7Giá ưu đãi: &e&l80 Sora Coin"
-      - "&7Quà nhận được:"
-      - "&8• &fGói quà sự kiện cuối tuần SoraMC"
+      - "&7Giá gói: &a&l50.000đ"
+      - "&7Tổng nhận: &e&l100 Sora Coin &7(chia 7 ngày đăng nhập)"
+      - "&8• &7Ngày 1: &e+16 SC &8(nhận ngay khi kích hoạt)"
+      - "&8• &7Ngày 2 - 7: &e+14 SC/ngày &8(tự nhận khi vào game)"
       - ""
-      - "&7Tồn kho server: &e%stock_left%&7/%stock_max%"
-      - "&7Lượt mua của bạn: &f%bought%/%max_player%"
-      - "&e▶ Bấm để mua gói ưu đãi"
-    console-commands:
-      - "eco give %player% 300000"
+      - "&e▶ Bấm để xem hướng dẫn tạo Ticket Discord"
+    player-command: ""
+    chat-lines:
+      - "&6&l[SoraCoin] &eBạn chọn &bGói Thẻ Tuần (50.000đ → 100 Sora Coin / 7 ngày)&e."
+      - "&7Vui lòng tạo &bTicket trên Discord Server SoraMC &7để Admin kích hoạt thẻ cho bạn!"
 
-  combo_vip_boost:
+  the_premium:
     slot: 15
-    material: "NETHERITE_INGOT"
-    name: "&d&lGÓI ƯU ĐÃI SORA PASS"
-    price: 120
-    max-per-player: 1
-    global-stock: 10
-    start-at: ""
-    end-at: ""
+    material: "NETHER_STAR"
+    name: "&d&lGÓI THẺ PREMIUM - 250.000đ"
+    price-vnd: 250000
+    instant-coins: 0
+    # Tong 350 Sora Coin chia 5 ngay dang nhap (70 SC/ngay)
+    daily-coins: [70, 70, 70, 70, 70]
     lore:
-      - "&7Giá ưu đãi: &e&l120 Sora Coin"
-      - "&7Quà nhận được:"
-      - "&8• &fGói tài nguyên tăng tốc mùa giải"
+      - "&7Giá gói: &a&l250.000đ"
+      - "&7Tổng nhận: &e&l350 Sora Coin &7(đăng nhập 5 ngày)"
+      - "&8• &7Mỗi ngày đăng nhập nhận ngay: &e&l+70 SC"
+      - "&8• &7Không lo mất ngày nếu bận không vào game"
       - ""
-      - "&7Tồn kho server: &e%stock_left%&7/%stock_max%"
-      - "&7Lượt mua của bạn: &f%bought%/%max_player%"
-      - "&e▶ Bấm để mua gói ưu đãi"
-    console-commands:
-      - "eco give %player% 500000"
+      - "&e▶ Bấm để xem hướng dẫn tạo Ticket Discord"
+    player-command: ""
+    chat-lines:
+      - "&6&l[SoraCoin] &eBạn chọn &dGói Thẻ Premium (250.000đ → 350 Sora Coin / 5 ngày)&e."
+      - "&7Vui lòng tạo &bTicket trên Discord Server SoraMC &7để Admin kích hoạt thẻ Premium ngay!"
+
+# Cac mau Thinh Uu Dai Rieng (kieu Thinh Free Fire) tu dong gui ngau nhien tung player (keo dai 12-24h)
+flash-offers:
+  thinh_5k_12sc:
+    material: "GOLD_NUGGET"
+    name: "&a&lƯu Đãi Riêng 5K → 12 Coin"
+    price-vnd: 5000
+    coin-amount: 12
+    weight: 30
+    lore:
+      - "&7Gói thính siêu hời dành riêng cho bạn!"
+
+  thinh_10k_15sc:
+    material: "GOLD_INGOT"
+    name: "&e&lƯu Đãi Riêng 10K → 15 Coin"
+    price-vnd: 10000
+    coin-amount: 15
+    weight: 35
+    lore:
+      - "&7Gói nạp lẻ ưu đãi dành riêng cho bạn!"
+
+  thinh_10k_20sc:
+    material: "EMERALD"
+    name: "&b&lƯu Đãi May Mắn 10K → 20 Coin"
+    price-vnd: 10000
+    coin-amount: 20
+    weight: 20
+    lore:
+      - "&7Gói x2 cực hiếm dành riêng cho bạn!"
+
+  thinh_20k_35sc:
+    material: "DIAMOND"
+    name: "&d&lƯu Đãi Đặc Biệt 20K → 35 Coin"
+    price-vnd: 20000
+    coin-amount: 35
+    weight: 15
+    lore:
+      - "&7Gói ưu đãi giới hạn dành riêng cho bạn!"
+
+# Tuy chon: Them combo mua bang Sora Coin o hang duoi GUI Goi Uu Dai (slot 27..44), de trong neu khong dung
+promo-deals: {}

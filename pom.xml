@@ -6,11 +6,11 @@
 
     <groupId>vn.soramc</groupId>
     <artifactId>SoraCoin</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <packaging>jar</packaging>
 
     <name>SoraCoin</name>
-    <description>Premium top-up currency, wallet GUI, history ledger, deals, and single-use redeem codes for SoraMC (Leaf/Paper 26.2, Java 25).</description>
+    <description>Premium top-up currency, wallet GUI, history ledger, leaderboards, and promo deals for SoraMC (Leaf/Paper 26.2, Java 25).</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

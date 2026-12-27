@@ -57,7 +57,11 @@ public final class SoraCoinPlaceholderExpansion extends PlaceholderExpansion {
         if (player == null) {
             return "0";
         }
-        AccountData acc = coinService.getCachedAccount(player.getUniqueId());
+        java.util.UUID uuid = player.getUniqueId();
+        if (uuid == null) {
+            return "0";
+        }
+        AccountData acc = coinService.getCachedAccount(uuid);
         return switch (key) {
             case "balance", "points", "coin" -> Long.toString(acc.balance());
             case "balance_formatted", "formatted" -> TextUtil.formatNumber(acc.balance());

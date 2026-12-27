@@ -1,12 +1,8 @@
 package vn.soramc.soracoin.command;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.Sound;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -15,24 +11,23 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import vn.soramc.soracoin.SoraCoinPlugin;
+import vn.soramc.soracoin.api.event.SoraCoinDepositEvent;
 import vn.soramc.soracoin.config.ConfigManager;
 import vn.soramc.soracoin.config.PackageManager;
 import vn.soramc.soracoin.gui.GuiManager;
 import vn.soramc.soracoin.hook.PlayerPointsMigrator;
 import vn.soramc.soracoin.model.AccountData;
-import vn.soramc.soracoin.model.CodeStatus;
-import vn.soramc.soracoin.model.RedeemCode;
+import vn.soramc.soracoin.model.FlashOfferTemplate;
+import vn.soramc.soracoin.model.PersonalOffer;
 import vn.soramc.soracoin.model.TopEntry;
+import vn.soramc.soracoin.model.TopUpPackage;
 import vn.soramc.soracoin.model.TransactionRecord;
 import vn.soramc.soracoin.model.TransactionType;
-import vn.soramc.soracoin.service.CodeService;
 import vn.soramc.soracoin.service.CoinService;
-import vn.soramc.soracoin.storage.StorageProvider;
-import vn.soramc.soracoin.util.CodeGenerator;
+import vn.soramc.soracoin.service.OfferAndPackageService;
 import vn.soramc.soracoin.util.TextUtil;
 import vn.soramc.soracoin.util.TimeUtil;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -47,7 +42,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
     private final ConfigManager config;
     private final PackageManager packages;
     private final CoinService coinService;
-    private final CodeService codeService;
+    private final OfferAndPackageService offerService;
     private final GuiManager guiManager;
     private final PlayerPointsMigrator migrator;
 
@@ -56,7 +51,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             ConfigManager config,
             PackageManager packages,
             CoinService coinService,
-            CodeService codeService,
+            OfferAndPackageService offerService,
             GuiManager guiManager,
             PlayerPointsMigrator migrator
     ) {
@@ -64,7 +59,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         this.config = config;
         this.packages = packages;
         this.coinService = coinService;
-        this.codeService = codeService;
+        this.offerService = offerService;
         this.guiManager = guiManager;
         this.migrator = migrator;
     }
@@ -93,9 +88,10 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             case "pay" -> handlePay(sender, args);
             case "top", "lead" -> handleTop(sender, args);
             case "history" -> handleHistory(sender, args);
-            case "code" -> handleCode(sender, args);
             case "give" -> handleGive(sender, args);
             case "giveall" -> handleGiveAll(sender, args);
+            case "givepack" -> handleGivePack(sender, args);
+            case "manage" -> handleManage(sender, args);
             case "take" -> handleTake(sender, args);
             case "set" -> handleSet(sender, args, false);
             case "reset" -> handleSet(sender, args, true);
@@ -130,34 +126,26 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         if (sender.hasPermission("soracoin.history")) {
             sender.sendMessage(TextUtil.color("&e/coin history [nap|tieu] &7- Xem lịch sử nạp/tiêu"));
         }
-        if (sender.hasPermission("soracoin.code.redeem")) {
-            sender.sendMessage(TextUtil.color("&e/coin code <mã> &7- Nhập mã nạp Sora Coin 1 lượt"));
-        }
         if (sender.hasPermission("soracoin.look.others")) {
             sender.sendMessage(TextUtil.color("&b/coin look <tên> &7- Xem số dư người chơi khác"));
         }
         if (sender.hasPermission("soracoin.admin.log")) {
             sender.sendMessage(TextUtil.color("&b/coin admin log <tên> [nap|tieu] &7- Tra cứu lịch sử giao dịch"));
         }
-        if (sender.hasPermission("soracoin.code.info") || sender.hasPermission("soracoin.code.list")) {
-            sender.sendMessage(TextUtil.color("&b/coin code info <mã> &8| &b/coin code list [chuadung|dadung|hethan]"));
+        if (sender.hasPermission("soracoin.admin.manage")) {
+            sender.sendMessage(TextUtil.color("&c/coin manage [tên] &7- Mở GUI quản lý người chơi & cấp gói ưu đãi"));
+            sender.sendMessage(TextUtil.color("&c/coin givepack <tên> <pack_id|offer> &7- Cấp gói nạp / thẻ ngày / ưu đãi riêng"));
+            sender.sendMessage(TextUtil.color("&c/coin admin offer <tên> [offer_id] &7- Thả thính ưu đãi riêng (12-24h)"));
         }
         if (sender.hasPermission("soracoin.admin.give")) {
-            sender.sendMessage(TextUtil.color("&c/coin give <tên> <số> [--deposit] [--reason \"...\"]"));
-            sender.sendMessage(TextUtil.color("&c/coin giveall <số> [--deposit] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color("&c/coin give <tên> <số> [--deposit] [--silent] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color("&c/coin giveall <số> [--deposit] [--silent] [--reason \"...\"]"));
         }
         if (sender.hasPermission("soracoin.admin.take")) {
-            sender.sendMessage(TextUtil.color("&c/coin take <tên> <số> [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color("&c/coin take <tên> <số> [--spend] [--silent] [--reason \"...\"]"));
         }
         if (sender.hasPermission("soracoin.admin.set")) {
             sender.sendMessage(TextUtil.color("&c/coin set <tên> <số> &8| &c/coin reset <tên>"));
-        }
-        if (sender.hasPermission("soracoin.admin.code.create")) {
-            sender.sendMessage(TextUtil.color("&c/coin code taoma <số> [--hsd 7d|31/12/2026|none] [--target <tên>] [--bonus] [ghi chú]"));
-            sender.sendMessage(TextUtil.color("&c/coin code gen <sl> <số> [--hsd ...] [--bonus] [ghi chú]"));
-        }
-        if (sender.hasPermission("soracoin.admin.code.revoke")) {
-            sender.sendMessage(TextUtil.color("&c/coin code huy <mã> &7- Thu hồi mã nạp chưa dùng"));
         }
         if (sender.hasPermission("soracoin.admin.migrate")) {
             sender.sendMessage(TextUtil.color("&c/coin admin migrate playerpoints [--as-deposit] &7- Chuyển dữ liệu PlayerPoints"));
@@ -192,7 +180,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                 return;
             }
             TargetIdentity t = opt.get();
-            coinService.loadAccountAsync(t.uuid(), t.name())
+            coinService.fetchAccountAsync(t.uuid(), t.name())
                     .thenAccept(acc -> runSync(() -> sendSafe(sender, config.msg("balance-other")
                             .replace("%player%", acc.username())
                             .replace("%balance%", TextUtil.formatNumber(acc.balance()))
@@ -299,324 +287,89 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         guiManager.openHistory(player, incoming, 1);
     }
 
-    private void handleCode(CommandSender sender, String[] args) {
+    private void handleManage(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("soracoin.admin.manage")) {
+            sender.sendMessage(TextUtil.color(config.msg("no-permission")));
+            return;
+        }
+        if (!(sender instanceof Player admin)) {
+            sender.sendMessage(TextUtil.color(config.msg("player-only")));
+            return;
+        }
         if (args.length < 2) {
-            if (sender.hasPermission("soracoin.code.redeem")) {
-                sender.sendMessage(TextUtil.color(config.msg("code-usage")));
-            } else {
-                sender.sendMessage(TextUtil.color(config.msg("no-permission")));
-            }
+            guiManager.openAdminPlayerList(admin, 1);
             return;
         }
-
-        String action = args[1].toLowerCase(Locale.ROOT);
-        switch (action) {
-            case "taoma" -> {
-                if (!sender.hasPermission("soracoin.admin.code.create")) {
-                    sender.sendMessage(TextUtil.color(config.msg("no-permission")));
-                    return;
-                }
-                handleCodeCreateSingle(sender, args);
+        resolveTarget(args[1]).thenAccept(opt -> runSync(() -> {
+            if (!admin.isOnline()) {
+                return;
             }
-            case "gen" -> {
-                if (!sender.hasPermission("soracoin.admin.code.create")) {
-                    sender.sendMessage(TextUtil.color(config.msg("no-permission")));
-                    return;
-                }
-                handleCodeGenBatch(sender, args);
+            if (opt.isEmpty()) {
+                admin.sendMessage(TextUtil.color(config.msg("player-not-found").replace("%player%", args[1])));
+                return;
             }
-            case "huy", "revoke" -> {
-                if (!sender.hasPermission("soracoin.admin.code.revoke")) {
-                    sender.sendMessage(TextUtil.color(config.msg("no-permission")));
-                    return;
-                }
-                if (args.length < 3) {
-                    sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin code huy <mã_nạp>"));
-                    return;
-                }
-                String normalizedCode = CodeGenerator.normalize(args[2]);
-                codeService.revokeCodeAsync(normalizedCode, sender.getName())
-                        .thenAccept(ok -> runSync(() -> sendSafe(sender, config.msg(ok ? "code-revoked-ok" : "code-revoked-fail")
-                                .replace("%code%", normalizedCode))))
-                        .exceptionally(ex -> handleAsyncError(sender, "Lỗi thu hồi mã nạp " + args[2], ex));
-            }
-            case "info" -> {
-                if (!sender.hasPermission("soracoin.code.info")) {
-                    sender.sendMessage(TextUtil.color(config.msg("no-permission")));
-                    return;
-                }
-                if (args.length < 3) {
-                    sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin code info <mã_nạp>"));
-                    return;
-                }
-                codeService.getCodeInfoAsync(args[2])
-                        .thenAccept(opt -> runSync(() -> {
-                            if (opt.isEmpty()) {
-                                sendSafe(sender, config.msg("code-invalid"));
-                                return;
-                            }
-                            RedeemCode c = opt.get();
-                            long now = System.currentTimeMillis();
-                            CodeStatus eff = c.effectiveStatus(now);
-                            String exp = c.expiresAtEpochMillis() == null
-                                    ? "Vĩnh viễn (Không HSD)"
-                                    : TimeUtil.formatDateTime(c.expiresAtEpochMillis(), config.zoneId());
-                            sendSafe(sender, "&6&l=== THÔNG TIN MÃ NẠP " + c.code() + " ===");
-                            sendSafe(sender, "&7Trạng thái: &e" + formatCodeStatus(eff));
-                            sendSafe(sender, "&7Mệnh giá: &a" + TextUtil.formatNumber(c.amount()) + " SC &8(" + (c.countsAsDeposit() ? "Tính Top Nạp" : "Mã Tặng Bonus") + ")");
-                            sendSafe(sender, "&7Khóa tên: &f" + (c.targetPlayerName() == null ? "Tự do" : c.targetPlayerName()));
-                            sendSafe(sender, "&7HSD: &f" + exp);
-                            sendSafe(sender, "&7Ghi chú: &f" + c.note());
-                            sendSafe(sender, "&7Tạo bởi: &f" + c.createdBy() + " &8(" + TimeUtil.formatDateTime(c.createdAtEpochMillis(), config.zoneId()) + ")");
-                            if (c.usedByName() != null && c.usedAtEpochMillis() != null) {
-                                sendSafe(sender, "&7Người nhập: &a" + c.usedByName() + " &8(" + TimeUtil.formatDateTime(c.usedAtEpochMillis(), config.zoneId()) + ")");
-                            }
-                        }))
-                        .exceptionally(ex -> handleAsyncError(sender, "Lỗi tra cứu thông tin mã " + args[2], ex));
-            }
-            case "list" -> {
-                if (!sender.hasPermission("soracoin.code.list")) {
-                    sender.sendMessage(TextUtil.color(config.msg("no-permission")));
-                    return;
-                }
-                CodeStatus filter = null;
-                if (args.length >= 3) {
-                    filter = switch (args[2].toLowerCase(Locale.ROOT)) {
-                        case "chuadung", "active" -> CodeStatus.ACTIVE;
-                        case "dadung", "used" -> CodeStatus.USED;
-                        case "hethan", "expired" -> CodeStatus.EXPIRED;
-                        case "dahuy", "revoked" -> CodeStatus.REVOKED;
-                        default -> null;
-                    };
-                }
-                codeService.listCodesAsync(filter, 15)
-                        .thenAccept(list -> runSync(() -> {
-                            sendSafe(sender, "&6&l=== DANH SÁCH MÃ NẠP (15 MÃ MỚI NHẤT) ===");
-                            if (list.isEmpty()) {
-                                sendSafe(sender, "&7Không có mã nào phù hợp.");
-                                return;
-                            }
-                            long now = System.currentTimeMillis();
-                            for (RedeemCode c : list) {
-                                CodeStatus eff = c.effectiveStatus(now);
-                                String exp = c.expiresAtEpochMillis() == null
-                                        ? "Vĩnh viễn"
-                                        : TimeUtil.formatDateTime(c.expiresAtEpochMillis(), config.zoneId());
-                                String usedInfo = c.usedByName() != null ? " &7→ &a" + c.usedByName() : "";
-                                sendSafe(sender, "&e" + c.code() + " &8| &a" + TextUtil.formatNumber(c.amount()) + " SC &8| "
-                                        + formatCodeStatus(eff) + " &8| &7HSD: &f" + exp + usedInfo);
-                            }
-                        }))
-                        .exceptionally(ex -> handleAsyncError(sender, "Lỗi liệt kê danh sách mã nạp", ex));
-            }
-            default -> {
-                if (!sender.hasPermission("soracoin.code.redeem")) {
-                    sender.sendMessage(TextUtil.color(config.msg("no-permission")));
-                    return;
-                }
-                if (!(sender instanceof Player player)) {
-                    sender.sendMessage(TextUtil.color(config.msg("player-only")));
-                    return;
-                }
-                handleRedeemCode(player, args[1]);
-            }
-        }
+            TargetIdentity t = opt.get();
+            guiManager.openAdminPlayerDetail(admin, t.uuid(), t.name());
+        })).exceptionally(ex -> handleAsyncError(admin, "Lỗi tìm người chơi để quản lý: " + args[1], ex));
     }
 
-    private void handleCodeCreateSingle(CommandSender sender, String[] args) {
+    private void handleGivePack(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("soracoin.admin.manage")) {
+            sender.sendMessage(TextUtil.color(config.msg("no-permission")));
+            return;
+        }
         if (args.length < 3) {
-            sender.sendMessage(TextUtil.color(config.prefix()
-                    + "&eCách dùng: &f/coin code taoma <số_coin> [--hsd 7d|31/12/2026|none] [--target <tên>] [--bonus] [ghi chú]"));
+            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin givepack <tên> <pack_id|offer>"));
             return;
         }
-        long amount = parsePositiveLong(args[2]);
-        if (amount <= 0) {
-            sender.sendMessage(TextUtil.color(config.msg("invalid-amount")));
-            return;
-        }
-
-        List<String> tokens = tokenizeQuoted(args, 3);
-        Long expiresAt = null;
-        String targetPlayer = null;
-        boolean countsAsDeposit = true;
-        List<String> noteTokens = new ArrayList<>();
-
-        for (int i = 0; i < tokens.size(); i++) {
-            String tok = tokens.get(i);
-            if (tok.equalsIgnoreCase("--hsd")) {
-                if (i + 1 >= tokens.size() || tokens.get(i + 1).startsWith("--")) {
-                    sender.sendMessage(TextUtil.color(config.prefix() + "&cThiếu giá trị sau --hsd (ví dụ: --hsd 7d, --hsd 31/12/2026, --hsd none)."));
-                    return;
-                }
-                String hsdSpec = tokens.get(++i);
-                if (i + 1 < tokens.size() && TimeUtil.isTimeOfDayToken(tokens.get(i + 1))) {
-                    hsdSpec = hsdSpec + " " + tokens.get(++i);
-                }
-                try {
-                    expiresAt = TimeUtil.parseExpiration(hsdSpec, System.currentTimeMillis(), config.zoneId());
-                } catch (IllegalArgumentException ex) {
-                    sender.sendMessage(TextUtil.color(config.prefix() + "&c" + ex.getMessage()));
-                    return;
-                }
-            } else if (tok.equalsIgnoreCase("--target")) {
-                if (i + 1 >= tokens.size() || tokens.get(i + 1).startsWith("--")) {
-                    sender.sendMessage(TextUtil.color(config.prefix() + "&cThiếu tên người chơi sau --target."));
-                    return;
-                }
-                targetPlayer = tokens.get(++i);
-            } else if (tok.equalsIgnoreCase("--bonus") || tok.equalsIgnoreCase("--nodp")) {
-                countsAsDeposit = false;
-            } else {
-                noteTokens.add(tok);
+        String packId = args[2];
+        resolveTarget(args[1]).thenAccept(opt -> runSync(() -> {
+            if (opt.isEmpty()) {
+                sendSafe(sender, config.msg("player-not-found").replace("%player%", args[1]));
+                return;
             }
-        }
-        String note = String.join(" ", noteTokens).trim();
-
-        codeService.createSingleCodeAsync(amount, countsAsDeposit, targetPlayer, expiresAt, note, sender.getName())
-                .thenAccept(created -> runSync(() -> {
-                    String expStr = created.expiresAtEpochMillis() == null
-                            ? "Vĩnh viễn"
-                            : TimeUtil.formatDateTime(created.expiresAtEpochMillis(), config.zoneId());
-                    String targetStr = created.targetPlayerName() == null ? "Tự do" : created.targetPlayerName();
-                    String kindStr = created.countsAsDeposit() ? "Code Nạp" : "Code Tặng";
-
-                    sendSafe(sender, config.msg("code-created-header"));
-                    sendSafe(sender, config.rawMsg("code-created-line")
-                            .replace("%code%", created.code())
-                            .replace("%amount%", TextUtil.formatNumber(created.amount()))
-                            .replace("%expiry%", expStr)
-                            .replace("%target%", targetStr)
-                            .replace("%kind%", kindStr));
-
-                    if (sender instanceof Player p) {
-                        if (p.isOnline()) {
-                            Component copyBtn = TextUtil.color(config.rawMsg("code-copy-button"))
-                                    .clickEvent(ClickEvent.copyToClipboard(created.code()))
-                                    .hoverEvent(HoverEvent.showText(TextUtil.color(
-                                            config.rawMsg("code-copy-hover").replace("%code%", created.code())
-                                    )));
-                            p.sendMessage(copyBtn);
-                        }
-                    } else {
-                        sender.sendMessage("CODE_COPY: " + created.code());
-                    }
-                }))
-                .exceptionally(ex -> handleAsyncError(sender, "Lỗi tạo mã nạp đơn", ex));
-    }
-
-    private void handleCodeGenBatch(CommandSender sender, String[] args) {
-        if (args.length < 4) {
-            sender.sendMessage(TextUtil.color(config.prefix()
-                    + "&eCách dùng: &f/coin code gen <số_lượng> <số_coin> [--hsd 7d|none] [--bonus] [ghi chú]"));
-            return;
-        }
-        int count;
-        try {
-            count = Integer.parseInt(args[2]);
-        } catch (NumberFormatException ex) {
-            sender.sendMessage(TextUtil.color(config.msg("invalid-amount")));
-            return;
-        }
-        long amount = parsePositiveLong(args[3]);
-        if (count <= 0 || count > 200 || amount <= 0) {
-            sender.sendMessage(TextUtil.color(config.prefix() + "&cSố lượng mã (1-200) hoặc mệnh giá không hợp lệ."));
-            return;
-        }
-
-        List<String> tokens = tokenizeQuoted(args, 4);
-        Long expiresAt = null;
-        boolean countsAsDeposit = true;
-        List<String> noteTokens = new ArrayList<>();
-        for (int i = 0; i < tokens.size(); i++) {
-            String tok = tokens.get(i);
-            if (tok.equalsIgnoreCase("--hsd")) {
-                if (i + 1 >= tokens.size() || tokens.get(i + 1).startsWith("--")) {
-                    sender.sendMessage(TextUtil.color(config.prefix() + "&cThiếu giá trị sau --hsd."));
-                    return;
-                }
-                String hsdSpec = tokens.get(++i);
-                if (i + 1 < tokens.size() && TimeUtil.isTimeOfDayToken(tokens.get(i + 1))) {
-                    hsdSpec = hsdSpec + " " + tokens.get(++i);
-                }
-                try {
-                    expiresAt = TimeUtil.parseExpiration(hsdSpec, System.currentTimeMillis(), config.zoneId());
-                } catch (IllegalArgumentException ex) {
-                    sender.sendMessage(TextUtil.color(config.prefix() + "&c" + ex.getMessage()));
-                    return;
-                }
-            } else if (tok.equalsIgnoreCase("--bonus") || tok.equalsIgnoreCase("--nodp")) {
-                countsAsDeposit = false;
-            } else {
-                noteTokens.add(tok);
-            }
-        }
-        String note = String.join(" ", noteTokens).trim();
-
-        codeService.generateBatchCodesAsync(count, amount, countsAsDeposit, expiresAt, note, sender.getName())
-                .thenAccept(res -> runSync(() -> sendSafe(sender, config.msg("code-gen-done")
-                        .replace("%count%", String.valueOf(res.codes().size()))
-                        .replace("%amount%", TextUtil.formatNumber(amount))
-                        .replace("%file%", res.exportPath()))))
-                .exceptionally(ex -> handleAsyncError(sender, "Lỗi tạo lô mã nạp", ex));
-    }
-
-    public void handleRedeemCode(Player player, String rawCode) {
-        String playerName = player.getName();
-        codeService.redeemAsync(player.getUniqueId(), playerName, rawCode)
-                .thenAccept(attempt -> runSync(() -> {
-                    if (attempt.rateLimited()) {
-                        if (player.isOnline()) {
-                            long mins = Math.max(1L, (attempt.remainingLockSeconds() + 59L) / 60L);
-                            player.sendMessage(TextUtil.color(config.msg("code-rate-limited").replace("%minutes%", String.valueOf(mins))));
-                        }
+            TargetIdentity target = opt.get();
+            if (packId.equalsIgnoreCase("offer") || packId.equalsIgnoreCase("uudai")) {
+                offerService.getActiveOfferAsync(target.uuid()).thenAccept(offerOpt -> {
+                    if (offerOpt.isEmpty()) {
+                        runSync(() -> sendSafe(sender, config.msg("offer-none-other").replace("%player%", target.name())));
                         return;
                     }
-                    StorageProvider.CodeRedeemResult res = attempt.result();
-                    if (res == null) {
-                        sendIfOnline(player, config.msg("database-error"));
-                        return;
-                    }
-                    switch (res.outcome()) {
-                        case SUCCESS -> {
-                            RedeemCode code = res.code();
-                            // Always run configured deposit-code commands once SQLite marks the code USED
-                            if (code.countsAsDeposit()) {
-                                String safeNote = sanitizeCommandParam(code.note());
-                                for (String rawCmd : config.onDepositCodeCommands()) {
-                                    String cmd = rawCmd
-                                            .replace("%player%", playerName)
-                                            .replace("%amount%", Long.toString(code.amount()))
-                                            .replace("%code%", code.code())
-                                            .replace("%note%", safeNote)
-                                            .trim();
-                                    if (cmd.startsWith("/")) {
-                                        cmd = cmd.substring(1);
-                                    }
-                                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+                    PersonalOffer o = offerOpt.get();
+                    offerService.grantPersonalOfferAsync(o.id(), target.uuid(), target.name(), sender.getName())
+                            .thenAccept(outcome -> runSync(() -> {
+                                if (!outcome.success()) {
+                                    sendSafe(sender, config.msg(outcome.errorKey() != null ? outcome.errorKey() : "database-error"));
+                                    return;
                                 }
-                            }
-                            if (player.isOnline()) {
-                                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
-                                player.showTitle(Title.title(
-                                        TextUtil.color(config.rawMsg("code-redeem-title").replace("%amount%", TextUtil.formatNumber(code.amount()))),
-                                        TextUtil.color(config.rawMsg("code-redeem-subtitle")),
-                                        Title.Times.times(Duration.ofMillis(250), Duration.ofMillis(2200), Duration.ofMillis(500))
-                                ));
-                                player.sendMessage(TextUtil.color(config.msg("code-redeem-success")
-                                        .replace("%amount%", TextUtil.formatNumber(code.amount()))
-                                        .replace("%code%", code.code())
-                                        .replace("%balance%", TextUtil.formatNumber(res.newBalance()))));
-                            }
+                                sendSafe(sender, config.msg("pack-grant-admin-ok")
+                                        .replace("%player%", target.name())
+                                        .replace("%pack%", outcome.packageName())
+                                        .replace("%coin%", TextUtil.formatNumber(outcome.totalCoins())));
+                            }))
+                            .exceptionally(ex -> handleAsyncError(sender, "Lỗi cấp ưu đãi riêng cho " + target.name(), ex));
+                }).exceptionally(ex -> handleAsyncError(sender, "Lỗi kiểm tra ưu đãi riêng của " + target.name(), ex));
+                return;
+            }
+
+            TopUpPackage pkg = packages.getTopUpById(packId);
+            if (pkg == null) {
+                sendSafe(sender, config.msg("pack-not-found").replace("%pack%", packId));
+                return;
+            }
+            offerService.grantTopUpPackageAsync(target.uuid(), target.name(), pkg, sender.getName())
+                    .thenAccept(outcome -> runSync(() -> {
+                        if (!outcome.success()) {
+                            sendSafe(sender, config.msg(outcome.errorKey() != null ? outcome.errorKey() : "database-error"));
+                            return;
                         }
-                        case NOT_FOUND -> sendIfOnline(player, config.msg("code-invalid"));
-                        case ALREADY_USED -> sendIfOnline(player, config.msg("code-used"));
-                        case REVOKED -> sendIfOnline(player, config.msg("code-revoked"));
-                        case EXPIRED -> sendIfOnline(player, config.msg("code-expired"));
-                        case WRONG_TARGET -> sendIfOnline(player, config.msg("code-wrong-target"));
-                        case MAX_BALANCE_EXCEEDED -> sendIfOnline(player, config.msg("max-balance-exceeded"));
-                    }
-                }))
-                .exceptionally(ex -> handleAsyncError(player, "Lỗi nhập mã nạp cho " + playerName, ex));
+                        sendSafe(sender, config.msg("pack-grant-admin-ok")
+                                .replace("%player%", target.name())
+                                .replace("%pack%", outcome.packageName())
+                                .replace("%coin%", TextUtil.formatNumber(outcome.totalCoins())));
+                    }))
+                    .exceptionally(ex -> handleAsyncError(sender, "Lỗi cấp gói nạp " + packId + " cho " + target.name(), ex));
+        })).exceptionally(ex -> handleAsyncError(sender, "Lỗi tìm người chơi " + args[1], ex));
     }
 
     private void handleGive(CommandSender sender, String[] args) {
@@ -625,7 +378,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 3) {
-            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin give <tên> <số> [--deposit] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin give <tên> <số> [--deposit] [--silent] [--reason \"...\"]"));
             return;
         }
         long amount = parsePositiveLong(args[2]);
@@ -665,11 +418,24 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                                 .replace("%balance%", TextUtil.formatNumber(res.newBalance()))
                                 .replace("%reason%", shownReason));
                         Player online = Bukkit.getPlayer(target.uuid());
-                        if (online != null) {
+                        if (online != null && !flags.silent()) {
                             online.sendMessage(TextUtil.color(config.msg("admin-give-target")
                                     .replace("%amount%", TextUtil.formatNumber(amount))
                                     .replace("%reason%", shownReason)));
                         }
+                        Bukkit.getPluginManager().callEvent(new SoraCoinDepositEvent(
+                                target.uuid(),
+                                target.name(),
+                                amount,
+                                amount,
+                                0L,
+                                "",
+                                "",
+                                sender.getName(),
+                                "GIVE",
+                                flags.deposit(),
+                                flags.silent()
+                        ));
                     }))
                     .exceptionally(ex -> handleAsyncError(sender, "Lỗi cộng coin cho " + target.name(), ex));
         })).exceptionally(ex -> handleAsyncError(sender, "Lỗi tìm người chơi " + args[1], ex));
@@ -681,7 +447,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin giveall <số> [--deposit] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin giveall <số> [--deposit] [--silent] [--reason \"...\"]"));
             return;
         }
         long amount = parsePositiveLong(args[1]);
@@ -704,13 +470,16 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         );
         List<Player> onlinePlayers = new ArrayList<>(Bukkit.getOnlinePlayers());
         List<CompletableFuture<Boolean>> futures = new ArrayList<>(onlinePlayers.size());
+        // Intentionally does not fire per-player SoraCoinDepositEvent to avoid server-wide buff/broadcast spam
         for (Player p : onlinePlayers) {
             CompletableFuture<Boolean> f = coinService.giveAsync(p.getUniqueId(), p.getName(), amount, flags.deposit(), sender.getName(), flags.reason())
                     .thenApply(res -> {
                         if (res.success()) {
-                            runSync(() -> sendIfOnline(p, config.msg("admin-give-target")
-                                    .replace("%amount%", TextUtil.formatNumber(amount))
-                                    .replace("%reason%", shownReason)));
+                            if (!flags.silent()) {
+                                runSync(() -> sendIfOnline(p, config.msg("admin-give-target")
+                                        .replace("%amount%", TextUtil.formatNumber(amount))
+                                        .replace("%reason%", shownReason)));
+                            }
                             return true;
                         }
                         return false;
@@ -737,7 +506,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 3) {
-            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin take <tên> <số> [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin take <tên> <số> [--spend] [--silent] [--reason \"...\"]"));
             return;
         }
         long amount = parsePositiveLong(args[2]);
@@ -782,7 +551,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                                 .replace("%balance%", TextUtil.formatNumber(res.newBalance()))
                                 .replace("%reason%", shownReason));
                         Player online = Bukkit.getPlayer(target.uuid());
-                        if (online != null) {
+                        if (online != null && !flags.silent()) {
                             online.sendMessage(TextUtil.color(config.msg("admin-take-target")
                                     .replace("%amount%", TextUtil.formatNumber(amount))
                                     .replace("%reason%", shownReason)));
@@ -855,7 +624,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                 return;
             }
             TargetIdentity target = opt.get();
-            coinService.loadAccountAsync(target.uuid(), target.name())
+            coinService.fetchAccountAsync(target.uuid(), target.name())
                     .thenAccept(acc -> runSync(() ->
                             Bukkit.broadcast(TextUtil.color(config.msg("broadcast-balance")
                                     .replace("%player%", acc.username())
@@ -878,12 +647,44 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                 }
                 config.reload();
                 packages.reload();
+                plugin.rescheduleTasks();
                 coinService.refreshLeaderboardsAsync()
                         .exceptionally(ex -> {
                             plugin.getLogger().log(Level.WARNING, "[SoraCoin] Lỗi làm mới bảng top sau khi reload", ex);
                             return null;
                         });
                 sender.sendMessage(TextUtil.color(config.msg("reloaded")));
+            }
+            case "offer" -> {
+                if (!sender.hasPermission("soracoin.admin.manage")) {
+                    sender.sendMessage(TextUtil.color(config.msg("no-permission")));
+                    return;
+                }
+                if (args.length < 3) {
+                    sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin admin offer <tên> [offer_id]"));
+                    return;
+                }
+                FlashOfferTemplate tpl = (args.length >= 4)
+                        ? packages.getFlashOfferById(args[3])
+                        : packages.pickRandomFlashOffer();
+                if (tpl == null) {
+                    sender.sendMessage(TextUtil.color(config.prefix() + "&cKhông tìm thấy mẫu ưu đãi riêng phù hợp trong packages.yml."));
+                    return;
+                }
+                resolveTarget(args[2]).thenAccept(opt -> runSync(() -> {
+                    if (opt.isEmpty()) {
+                        sendSafe(sender, config.msg("player-not-found").replace("%player%", args[2]));
+                        return;
+                    }
+                    TargetIdentity target = opt.get();
+                    offerService.dropOfferAsync(target.uuid(), target.name(), tpl)
+                            .thenAccept(created -> runSync(() -> sendSafe(sender, config.msg("offer-admin-dropped")
+                                    .replace("%player%", target.name())
+                                    .replace("%title%", created.title())
+                                    .replace("%vnd%", TextUtil.formatNumber(created.priceVnd()))
+                                    .replace("%coin%", TextUtil.formatNumber(created.coinAmount())))))
+                            .exceptionally(ex -> handleAsyncError(sender, "Lỗi thả thính ưu đãi cho " + target.name(), ex));
+                })).exceptionally(ex -> handleAsyncError(sender, "Lỗi tìm người chơi " + args[2], ex));
             }
             case "migrate" -> {
                 if (!sender.hasPermission("soracoin.admin.migrate")) {
@@ -963,14 +764,11 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             if (sender.hasPermission("soracoin.pay")) subs.add("pay");
             if (sender.hasPermission("soracoin.top")) subs.add("top");
             if (sender.hasPermission("soracoin.history")) subs.add("history");
-            if (sender.hasPermission("soracoin.code.redeem")
-                    || sender.hasPermission("soracoin.admin.code.create")
-                    || sender.hasPermission("soracoin.admin.code.revoke")
-                    || sender.hasPermission("soracoin.code.info")
-                    || sender.hasPermission("soracoin.code.list")) {
-                subs.add("code");
-            }
             if (sender.hasPermission("soracoin.look.others")) subs.add("look");
+            if (sender.hasPermission("soracoin.admin.manage")) {
+                subs.add("manage");
+                subs.add("givepack");
+            }
             if (sender.hasPermission("soracoin.admin.give")) {
                 subs.add("give");
                 subs.add("giveall");
@@ -982,6 +780,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             }
             if (sender.hasPermission("soracoin.admin.broadcast")) subs.add("broadcast");
             if (sender.hasPermission("soracoin.admin.log")
+                    || sender.hasPermission("soracoin.admin.manage")
                     || sender.hasPermission("soracoin.admin.migrate")
                     || sender.hasPermission("soracoin.admin.reload")) {
                 subs.add("admin");
@@ -997,26 +796,17 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return switch (sub) {
                 case "pay" -> sender.hasPermission("soracoin.pay") ? onlineNames(args[1]) : Collections.emptyList();
                 case "look" -> sender.hasPermission("soracoin.look.others") ? onlineNames(args[1]) : Collections.emptyList();
+                case "manage", "givepack" -> sender.hasPermission("soracoin.admin.manage") ? onlineNames(args[1]) : Collections.emptyList();
                 case "give" -> sender.hasPermission("soracoin.admin.give") ? onlineNames(args[1]) : Collections.emptyList();
                 case "take" -> sender.hasPermission("soracoin.admin.take") ? onlineNames(args[1]) : Collections.emptyList();
                 case "set", "reset" -> sender.hasPermission("soracoin.admin.set") ? onlineNames(args[1]) : Collections.emptyList();
                 case "broadcast" -> sender.hasPermission("soracoin.admin.broadcast") ? onlineNames(args[1]) : Collections.emptyList();
                 case "top", "lead" -> sender.hasPermission("soracoin.top") ? filterPrefix(List.of("coin", "nap"), args[1]) : Collections.emptyList();
                 case "history" -> sender.hasPermission("soracoin.history") ? filterPrefix(List.of("nap", "tieu"), args[1]) : Collections.emptyList();
-                case "code" -> {
-                    List<String> codeSubs = new ArrayList<>();
-                    if (sender.hasPermission("soracoin.admin.code.create")) {
-                        codeSubs.add("taoma");
-                        codeSubs.add("gen");
-                    }
-                    if (sender.hasPermission("soracoin.admin.code.revoke")) codeSubs.add("huy");
-                    if (sender.hasPermission("soracoin.code.info")) codeSubs.add("info");
-                    if (sender.hasPermission("soracoin.code.list")) codeSubs.add("list");
-                    yield filterPrefix(codeSubs, args[1]);
-                }
                 case "admin" -> {
                     List<String> adminSubs = new ArrayList<>();
                     if (sender.hasPermission("soracoin.admin.log")) adminSubs.add("log");
+                    if (sender.hasPermission("soracoin.admin.manage")) adminSubs.add("offer");
                     if (sender.hasPermission("soracoin.admin.migrate")) adminSubs.add("migrate");
                     if (sender.hasPermission("soracoin.admin.reload")) adminSubs.add("reload");
                     yield filterPrefix(adminSubs, args[1]);
@@ -1026,51 +816,50 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args.length == 3) {
-            if (sub.equals("code")) {
-                String action = args[1].toLowerCase(Locale.ROOT);
-                if (action.equals("list") && sender.hasPermission("soracoin.code.list")) {
-                    return filterPrefix(List.of("chuadung", "dadung", "hethan", "dahuy"), args[2]);
+            if (sub.equals("givepack") && sender.hasPermission("soracoin.admin.manage")) {
+                List<String> packIds = new ArrayList<>();
+                packIds.add("offer");
+                for (TopUpPackage pkg : packages.topUpPackages()) {
+                    packIds.add(pkg.id());
                 }
-                if (action.equals("taoma") && sender.hasPermission("soracoin.admin.code.create")) {
-                    return filterPrefix(List.of("20", "50", "100", "200", "500"), args[2]);
-                }
-            } else if (sub.equals("admin")) {
+                return filterPrefix(packIds, args[2]);
+            }
+            if (sub.equals("admin")) {
                 if (args[1].equalsIgnoreCase("migrate") && sender.hasPermission("soracoin.admin.migrate")) {
                     return filterPrefix(List.of("playerpoints"), args[2]);
                 }
                 if (args[1].equalsIgnoreCase("log") && sender.hasPermission("soracoin.admin.log")) {
                     return onlineNames(args[2]);
                 }
+                if (args[1].equalsIgnoreCase("offer") && sender.hasPermission("soracoin.admin.manage")) {
+                    return onlineNames(args[2]);
+                }
             }
         }
 
-        if (args.length >= 4 && sub.equals("code") && args[1].equalsIgnoreCase("taoma")
-                && sender.hasPermission("soracoin.admin.code.create")) {
-            String prev = args[args.length - 2].toLowerCase(Locale.ROOT);
-            if (prev.equals("--hsd")) {
-                return filterPrefix(List.of("none", "24h", "7d", "30d"), args[args.length - 1]);
+        if (args.length == 4 && sub.equals("admin") && args[1].equalsIgnoreCase("offer")
+                && sender.hasPermission("soracoin.admin.manage")) {
+            List<String> offerIds = new ArrayList<>();
+            for (FlashOfferTemplate tpl : packages.flashOffers()) {
+                offerIds.add(tpl.id());
             }
-            if (prev.equals("--target")) {
-                return onlineNames(args[args.length - 1]);
-            }
-            return filterPrefix(List.of("--hsd", "--target", "--bonus"), args[args.length - 1]);
+            return filterPrefix(offerIds, args[3]);
         }
 
-        if (args.length >= 5 && sub.equals("code") && args[1].equalsIgnoreCase("gen")
-                && sender.hasPermission("soracoin.admin.code.create")) {
-            String prev = args[args.length - 2].toLowerCase(Locale.ROOT);
-            if (prev.equals("--hsd")) {
-                return filterPrefix(List.of("none", "24h", "7d", "30d"), args[args.length - 1]);
-            }
-            return filterPrefix(List.of("--hsd", "--bonus"), args[args.length - 1]);
+        if (args.length >= 2 && args[args.length - 2].equalsIgnoreCase("--reason")) {
+            return Collections.emptyList();
         }
 
         if (args.length >= 4 && sub.equals("give") && sender.hasPermission("soracoin.admin.give")) {
-            return filterPrefix(List.of("--deposit", "--reason"), args[args.length - 1]);
+            return filterPrefix(List.of("--deposit", "--silent", "--reason"), args[args.length - 1]);
+        }
+
+        if (args.length >= 3 && sub.equals("giveall") && sender.hasPermission("soracoin.admin.give")) {
+            return filterPrefix(List.of("--deposit", "--silent", "--reason"), args[args.length - 1]);
         }
 
         if (args.length >= 4 && sub.equals("take") && sender.hasPermission("soracoin.admin.take")) {
-            return filterPrefix(List.of("--spend", "--reason"), args[args.length - 1]);
+            return filterPrefix(List.of("--spend", "--silent", "--reason"), args[args.length - 1]);
         }
 
         return Collections.emptyList();
@@ -1078,30 +867,32 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
 
     // --- Helpers ---
 
-    /**
-     * Resolves a player target without ever blocking on Mojang HTTP calls:
-     * checks online players, SoraCoin SQLite accounts, and Paper's local usercache.
-     */
     private CompletableFuture<Optional<TargetIdentity>> resolveTarget(String name) {
         Player online = Bukkit.getPlayerExact(name);
         if (online != null) {
             return CompletableFuture.completedFuture(Optional.of(new TargetIdentity(online.getUniqueId(), online.getName())));
         }
+        OfflinePlayer cachedOffline = Bukkit.getOfflinePlayerIfCached(name);
+        final TargetIdentity cachedFallback = (cachedOffline != null)
+                ? new TargetIdentity(cachedOffline.getUniqueId(), cachedOffline.getName() != null ? cachedOffline.getName() : name)
+                : null;
         return coinService.findAccountByNameAsync(name).thenApply(opt -> {
             if (opt.isPresent()) {
                 AccountData a = opt.get();
                 return Optional.of(new TargetIdentity(a.uuid(), a.username()));
             }
-            OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
-            if (cached != null) {
-                return Optional.of(new TargetIdentity(cached.getUniqueId(), cached.getName() != null ? cached.getName() : name));
-            }
-            return Optional.empty();
+            return Optional.ofNullable(cachedFallback);
         });
     }
 
     private void runSync(Runnable task) {
-        Bukkit.getScheduler().runTask(plugin, task);
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, task);
+        } catch (IllegalPluginAccessException ignored) {
+        }
     }
 
     private Void handleAsyncError(CommandSender sender, String context, Throwable ex) {
@@ -1133,10 +924,6 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         }
     }
 
-    /**
-     * Merges quoted argument spans ("...") into single tokens so flags can appear in any order
-     * and datetime values like "2026-12-31 23:59" or reasons like "Quà Tết" are parsed accurately.
-     */
     public static List<String> tokenizeQuoted(String[] args, int startIdx) {
         List<String> out = new ArrayList<>();
         StringBuilder current = null;
@@ -1166,10 +953,11 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         return out;
     }
 
-    private static ParsedMutationFlags parseMutationFlags(String[] args, int startIdx) {
+    public static ParsedMutationFlags parseMutationFlags(String[] args, int startIdx) {
         List<String> tokens = tokenizeQuoted(args, startIdx);
         boolean deposit = false;
         boolean spend = false;
+        boolean silent = false;
         List<String> reasonParts = new ArrayList<>();
 
         for (int i = 0; i < tokens.size(); i++) {
@@ -1178,33 +966,20 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                 deposit = true;
             } else if (tok.equalsIgnoreCase("--spend")) {
                 spend = true;
+            } else if (tok.equalsIgnoreCase("--silent") || tok.equalsIgnoreCase("--nobroadcast")) {
+                silent = true;
             } else if (tok.equalsIgnoreCase("--reason")) {
                 if (i + 1 >= tokens.size() || tokens.get(i + 1).startsWith("--")) {
-                    throw new IllegalArgumentException("Thiếu nội dung sau --reason (ví dụ: --reason \"Nạp ngày {date}\").");
+                    throw new IllegalArgumentException("Thiếu nội dung sau --reason (ví dụ: --reason \"Thưởng sự kiện\").");
                 }
                 reasonParts.add(tokens.get(++i));
+            } else if (tok.startsWith("--")) {
+                throw new IllegalArgumentException("Cờ không hợp lệ: " + tok);
             } else {
                 reasonParts.add(tok);
             }
         }
-        return new ParsedMutationFlags(deposit, spend, String.join(" ", reasonParts).trim());
-    }
-
-    private static String sanitizeCommandParam(String input) {
-        if (input == null) {
-            return "";
-        }
-        String cleaned = input.replaceAll("[\\r\\n\\t\"'`$;|&<>]", " ").replaceAll("\\s+", " ").trim();
-        return cleaned.length() > 80 ? cleaned.substring(0, 80) : cleaned;
-    }
-
-    private static String formatCodeStatus(CodeStatus status) {
-        return switch (status) {
-            case ACTIVE -> "&aChưa dùng";
-            case USED -> "&7Đã dùng";
-            case EXPIRED -> "&eHết hạn";
-            case REVOKED -> "&cĐã thu hồi";
-        };
+        return new ParsedMutationFlags(deposit, spend, silent, String.join(" ", reasonParts).trim());
     }
 
     private static List<String> onlineNames(String prefix) {
@@ -1229,6 +1004,6 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
     private record TargetIdentity(UUID uuid, String name) {
     }
 
-    private record ParsedMutationFlags(boolean deposit, boolean spend, String reason) {
+    public record ParsedMutationFlags(boolean deposit, boolean spend, boolean silent, String reason) {
     }
 }

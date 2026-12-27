@@ -15,9 +15,8 @@ import vn.soramc.soracoin.gui.GuiManager;
 import vn.soramc.soracoin.hook.DiscordWebhookLogger;
 import vn.soramc.soracoin.hook.PlayerPointsMigrator;
 import vn.soramc.soracoin.hook.SoraCoinPlaceholderExpansion;
-import vn.soramc.soracoin.service.CodeService;
 import vn.soramc.soracoin.service.CoinService;
-import vn.soramc.soracoin.service.RateLimitService;
+import vn.soramc.soracoin.service.OfferAndPackageService;
 import vn.soramc.soracoin.storage.SqliteStorageProvider;
 import vn.soramc.soracoin.storage.StorageProvider;
 
@@ -33,10 +32,10 @@ public final class SoraCoinPlugin extends JavaPlugin {
     private StorageProvider storageProvider;
     private DiscordWebhookLogger webhookLogger;
     private CoinService coinService;
-    private CodeService codeService;
-    private RateLimitService rateLimitService;
+    private OfferAndPackageService offerService;
     private SoraCoinAPI api;
     private BukkitTask maintenanceTask;
+    private BukkitTask flashOfferTask;
     private SoraCoinPlaceholderExpansion placeholderExpansion;
 
     public static SoraCoinPlugin getInstance() {
@@ -65,15 +64,14 @@ public final class SoraCoinPlugin extends JavaPlugin {
         }
 
         this.webhookLogger = new DiscordWebhookLogger(this, configManager);
-        this.rateLimitService = new RateLimitService();
         this.coinService = new CoinService(this, configManager, storageProvider, webhookLogger);
-        this.codeService = new CodeService(this, configManager, coinService, rateLimitService, webhookLogger);
-        this.api = new SoraCoinAPI(coinService);
+        this.offerService = new OfferAndPackageService(this, configManager, packageManager, coinService, webhookLogger);
+        this.api = new SoraCoinAPI(coinService, configManager);
 
-        GuiManager guiManager = new GuiManager(this, configManager, packageManager, coinService);
+        GuiManager guiManager = new GuiManager(this, configManager, packageManager, coinService, offerService);
         PlayerPointsMigrator migrator = new PlayerPointsMigrator(this, configManager, coinService);
         CoinCommand coinCommand = new CoinCommand(
-                this, configManager, packageManager, coinService, codeService, guiManager, migrator
+                this, configManager, packageManager, coinService, offerService, guiManager, migrator
         );
 
         PluginCommand cmd = getCommand("coin");
@@ -84,19 +82,16 @@ public final class SoraCoinPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new CommandVisibilityListener(), this);
         getServer().getPluginManager().registerEvents(
-                new GuiListener(this, configManager, packageManager, coinService, guiManager, coinCommand),
+                new GuiListener(this, configManager, packageManager, coinService, offerService, guiManager),
                 this
         );
 
         for (Player p : Bukkit.getOnlinePlayers()) {
+            coinService.markOnline(p.getUniqueId());
             coinService.loadAccountAsync(p.getUniqueId(), p.getName());
         }
 
-        long refreshTicks = configManager.leaderboardRefreshSeconds() * 20L;
-        this.maintenanceTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> {
-            coinService.refreshLeaderboardsAsync();
-            rateLimitService.pruneExpired(System.currentTimeMillis(), configManager.failedCodeWindowMinutes());
-        }, 20L, refreshTicks);
+        rescheduleTasks();
 
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             this.placeholderExpansion = new SoraCoinPlaceholderExpansion(this, coinService);
@@ -107,11 +102,33 @@ public final class SoraCoinPlugin extends JavaPlugin {
         getLogger().info("SoraCoin v" + getPluginMeta().getVersion() + " enabled (Timezone: " + configManager.zoneId() + ").");
     }
 
+    public void rescheduleTasks() {
+        if (maintenanceTask != null) {
+            maintenanceTask.cancel();
+            maintenanceTask = null;
+        }
+        if (flashOfferTask != null) {
+            flashOfferTask.cancel();
+            flashOfferTask = null;
+        }
+        long refreshTicks = Math.max(200L, configManager.leaderboardRefreshSeconds() * 20L);
+        this.maintenanceTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this,
+                coinService::refreshLeaderboardsAsync, 20L, refreshTicks);
+
+        long offerTicks = Math.max(1200L, configManager.flashOfferCheckIntervalMinutes() * 60L * 20L);
+        this.flashOfferTask = Bukkit.getScheduler().runTaskTimer(this,
+                offerService::tickAutoDropOffers, offerTicks, offerTicks);
+    }
+
     @Override
     public void onDisable() {
         if (maintenanceTask != null) {
             maintenanceTask.cancel();
             maintenanceTask = null;
+        }
+        if (flashOfferTask != null) {
+            flashOfferTask.cancel();
+            flashOfferTask = null;
         }
         if (placeholderExpansion != null) {
             placeholderExpansion.unregister();

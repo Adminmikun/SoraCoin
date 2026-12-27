@@ -1,8 +1,8 @@
 package vn.soramc.soracoin.storage;
 
 import vn.soramc.soracoin.model.AccountData;
-import vn.soramc.soracoin.model.CodeStatus;
-import vn.soramc.soracoin.model.RedeemCode;
+import vn.soramc.soracoin.model.DailySubscription;
+import vn.soramc.soracoin.model.PersonalOffer;
 import vn.soramc.soracoin.model.TopEntry;
 import vn.soramc.soracoin.model.TransactionRecord;
 import vn.soramc.soracoin.model.TransactionType;
@@ -14,7 +14,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -38,8 +37,9 @@ public final class SqliteStorageProvider implements StorageProvider {
             }
             String jdbcUrl = "jdbc:sqlite:" + dbFile.getAbsolutePath();
             connection = DriverManager.getConnection(jdbcUrl);
-            connection.setAutoCommit(true);
-            try (Statement st = connection.createStatement()) {
+            try {
+                connection.setAutoCommit(true);
+                try (Statement st = connection.createStatement()) {
                 st.execute("PRAGMA journal_mode=WAL;");
                 st.execute("PRAGMA synchronous=NORMAL;");
                 st.execute("PRAGMA foreign_keys=ON;");
@@ -76,24 +76,6 @@ public final class SqliteStorageProvider implements StorageProvider {
                 st.execute("CREATE INDEX IF NOT EXISTS idx_sc_tx_user_dir_time ON sc_transactions(uuid, is_incoming, created_at DESC);");
 
                 st.execute("""
-                        CREATE TABLE IF NOT EXISTS sc_codes (
-                            code TEXT PRIMARY KEY,
-                            amount INTEGER NOT NULL CHECK (amount > 0),
-                            counts_as_deposit INTEGER NOT NULL DEFAULT 1,
-                            target_player TEXT,
-                            note TEXT NOT NULL,
-                            created_by TEXT NOT NULL,
-                            created_at INTEGER NOT NULL,
-                            expires_at INTEGER,
-                            status TEXT NOT NULL DEFAULT 'ACTIVE',
-                            used_by_uuid TEXT,
-                            used_by_name TEXT,
-                            used_at INTEGER
-                        );
-                        """);
-                st.execute("CREATE INDEX IF NOT EXISTS idx_sc_codes_status_created ON sc_codes(status, created_at DESC);");
-
-                st.execute("""
                         CREATE TABLE IF NOT EXISTS sc_deal_purchases (
                             id INTEGER PRIMARY KEY AUTOINCREMENT,
                             deal_id TEXT NOT NULL,
@@ -113,6 +95,46 @@ public final class SqliteStorageProvider implements StorageProvider {
                             PRIMARY KEY (source, uuid)
                         );
                         """);
+
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS sc_personal_offers (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            player_uuid TEXT NOT NULL,
+                            player_name TEXT NOT NULL,
+                            template_id TEXT NOT NULL,
+                            title TEXT NOT NULL,
+                            price_vnd INTEGER NOT NULL,
+                            coin_amount INTEGER NOT NULL,
+                            created_at INTEGER NOT NULL,
+                            expires_at INTEGER NOT NULL,
+                            status TEXT NOT NULL DEFAULT 'ACTIVE',
+                            granted_by TEXT,
+                            claimed_at INTEGER
+                        );
+                        """);
+                st.execute("CREATE INDEX IF NOT EXISTS idx_sc_offers_player_status ON sc_personal_offers(player_uuid, status, expires_at DESC);");
+
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS sc_subscriptions (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            player_uuid TEXT NOT NULL,
+                            player_name TEXT NOT NULL,
+                            package_id TEXT NOT NULL,
+                            package_name TEXT NOT NULL,
+                            price_vnd INTEGER NOT NULL,
+                            daily_coins TEXT NOT NULL,
+                            claimed_days INTEGER NOT NULL DEFAULT 0,
+                            last_claim_date TEXT NOT NULL DEFAULT '',
+                            status TEXT NOT NULL DEFAULT 'ACTIVE',
+                            granted_by TEXT NOT NULL,
+                            created_at INTEGER NOT NULL
+                        );
+                        """);
+                st.execute("CREATE INDEX IF NOT EXISTS idx_sc_subs_player_status ON sc_subscriptions(player_uuid, status);");
+                }
+            } catch (SQLException ex) {
+                resetBrokenConnection();
+                throw ex;
             }
         }
     }
@@ -226,12 +248,12 @@ public final class SqliteStorageProvider implements StorageProvider {
                     throw new SQLException("Migration exceeds maxBalance for " + uuid);
                 }
                 long targetBalance = acc.balance() + amount;
-                long depositDelta = countsAsDeposit ? amount : 0L;
+                long newDeposited = countsAsDeposit ? saturatingAdd(acc.totalDeposited(), amount) : acc.totalDeposited();
                 try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = total_deposited + ?, updated_at = ? WHERE uuid = ?")) {
+                        "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = ?, updated_at = ? WHERE uuid = ?")) {
                     ps.setString(1, acc.username());
                     ps.setLong(2, amount);
-                    ps.setLong(3, depositDelta);
+                    ps.setLong(3, newDeposited);
                     ps.setLong(4, nowMillis);
                     ps.setString(5, uuid.toString());
                     ps.executeUpdate();
@@ -265,12 +287,12 @@ public final class SqliteStorageProvider implements StorageProvider {
                     return new BalanceMutationResult(false, acc.balance(), "max-balance-exceeded");
                 }
                 long targetBalance = acc.balance() + amount;
-                long depositDelta = countsAsDeposit ? amount : 0L;
+                long newDeposited = countsAsDeposit ? saturatingAdd(acc.totalDeposited(), amount) : acc.totalDeposited();
                 try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = total_deposited + ?, updated_at = ? WHERE uuid = ?")) {
+                        "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = ?, updated_at = ? WHERE uuid = ?")) {
                     ps.setString(1, acc.username());
                     ps.setLong(2, amount);
-                    ps.setLong(3, depositDelta);
+                    ps.setLong(3, newDeposited);
                     ps.setLong(4, nowMillis);
                     ps.setString(5, uuid.toString());
                     ps.executeUpdate();
@@ -298,11 +320,12 @@ public final class SqliteStorageProvider implements StorageProvider {
             Connection c = conn();
             return inTransaction(c, () -> {
                 AccountData acc = ensureAccountLocked(c, uuid, username, nowMillis);
+                long newSpent = saturatingAdd(acc.totalSpent(), amount);
                 try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE sc_accounts SET username = ?, balance = balance - ?, total_spent = total_spent + ?, updated_at = ? WHERE uuid = ? AND balance >= ?")) {
+                        "UPDATE sc_accounts SET username = ?, balance = balance - ?, total_spent = ?, updated_at = ? WHERE uuid = ? AND balance >= ?")) {
                     ps.setString(1, acc.username());
                     ps.setLong(2, amount);
-                    ps.setLong(3, amount);
+                    ps.setLong(3, newSpent);
                     ps.setLong(4, nowMillis);
                     ps.setString(5, uuid.toString());
                     ps.setLong(6, amount);
@@ -379,11 +402,12 @@ public final class SqliteStorageProvider implements StorageProvider {
                 if (netAmount > maxBalance - receiver.balance()) {
                     return new PayResult(false, sender.balance(), receiver.balance(), taxAmount, netAmount, "max-balance-exceeded");
                 }
+                long newSenderSpent = saturatingAdd(sender.totalSpent(), grossAmount);
                 try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE sc_accounts SET username = ?, balance = balance - ?, total_spent = total_spent + ?, updated_at = ? WHERE uuid = ? AND balance >= ?")) {
+                        "UPDATE sc_accounts SET username = ?, balance = balance - ?, total_spent = ?, updated_at = ? WHERE uuid = ? AND balance >= ?")) {
                     ps.setString(1, sender.username());
                     ps.setLong(2, grossAmount);
-                    ps.setLong(3, grossAmount);
+                    ps.setLong(3, newSenderSpent);
                     ps.setLong(4, nowMillis);
                     ps.setString(5, fromUuid.toString());
                     ps.setLong(6, grossAmount);
@@ -484,163 +508,6 @@ public final class SqliteStorageProvider implements StorageProvider {
     }
 
     @Override
-    public void createCode(RedeemCode code) throws SQLException {
-        synchronized (lock) {
-            Connection c = conn();
-            try (PreparedStatement ps = c.prepareStatement(
-                    "INSERT INTO sc_codes(code, amount, counts_as_deposit, target_player, note, created_by, created_at, expires_at, status) " +
-                            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-                ps.setString(1, code.code());
-                ps.setLong(2, code.amount());
-                ps.setInt(3, code.countsAsDeposit() ? 1 : 0);
-                if (code.targetPlayerName() == null || code.targetPlayerName().isBlank()) {
-                    ps.setNull(4, Types.VARCHAR);
-                } else {
-                    ps.setString(4, code.targetPlayerName());
-                }
-                ps.setString(5, code.note());
-                ps.setString(6, code.createdBy());
-                ps.setLong(7, code.createdAtEpochMillis());
-                if (code.expiresAtEpochMillis() == null) {
-                    ps.setNull(8, Types.BIGINT);
-                } else {
-                    ps.setLong(8, code.expiresAtEpochMillis());
-                }
-                ps.setString(9, CodeStatus.ACTIVE.name());
-                ps.executeUpdate();
-            }
-        }
-    }
-
-    @Override
-    public Optional<RedeemCode> getCode(String normalizedCode) throws SQLException {
-        synchronized (lock) {
-            return getCodeLocked(conn(), normalizedCode);
-        }
-    }
-
-    @Override
-    public List<RedeemCode> listCodes(CodeStatus filterStatus, long nowMillis, int limit) throws SQLException {
-        synchronized (lock) {
-            Connection c = conn();
-            List<RedeemCode> list = new ArrayList<>();
-            String sql;
-            if (filterStatus == null) {
-                sql = "SELECT * FROM sc_codes ORDER BY created_at DESC LIMIT ?";
-            } else if (filterStatus == CodeStatus.ACTIVE) {
-                sql = "SELECT * FROM sc_codes WHERE status = 'ACTIVE' AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC LIMIT ?";
-            } else if (filterStatus == CodeStatus.EXPIRED) {
-                sql = "SELECT * FROM sc_codes WHERE status = 'EXPIRED' OR (status = 'ACTIVE' AND expires_at IS NOT NULL AND expires_at <= ?) ORDER BY created_at DESC LIMIT ?";
-            } else {
-                sql = "SELECT * FROM sc_codes WHERE status = ? ORDER BY created_at DESC LIMIT ?";
-            }
-            try (PreparedStatement ps = c.prepareStatement(sql)) {
-                if (filterStatus == null) {
-                    ps.setInt(1, limit);
-                } else if (filterStatus == CodeStatus.ACTIVE || filterStatus == CodeStatus.EXPIRED) {
-                    ps.setLong(1, nowMillis);
-                    ps.setInt(2, limit);
-                } else {
-                    ps.setString(1, filterStatus.name());
-                    ps.setInt(2, limit);
-                }
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        list.add(mapCode(rs));
-                    }
-                }
-            }
-            return list;
-        }
-    }
-
-    @Override
-    public boolean revokeCode(String normalizedCode) throws SQLException {
-        synchronized (lock) {
-            Connection c = conn();
-            try (PreparedStatement ps = c.prepareStatement(
-                    "UPDATE sc_codes SET status = 'REVOKED' WHERE code = ? AND status = 'ACTIVE'")) {
-                ps.setString(1, normalizedCode);
-                return ps.executeUpdate() == 1;
-            }
-        }
-    }
-
-    @Override
-    public CodeRedeemResult redeemCode(
-            String normalizedCode,
-            UUID playerUuid,
-            String playerName,
-            long maxBalance,
-            long nowMillis,
-            String reason
-    ) throws SQLException {
-        synchronized (lock) {
-            Connection c = conn();
-            return inTransaction(c, () -> {
-                Optional<RedeemCode> opt = getCodeLocked(c, normalizedCode);
-                if (opt.isEmpty()) {
-                    return new CodeRedeemResult(RedeemOutcome.NOT_FOUND, null, 0L);
-                }
-                RedeemCode code = opt.get();
-                if (code.status() == CodeStatus.USED) {
-                    return new CodeRedeemResult(RedeemOutcome.ALREADY_USED, code, 0L);
-                }
-                if (code.status() == CodeStatus.REVOKED) {
-                    return new CodeRedeemResult(RedeemOutcome.REVOKED, code, 0L);
-                }
-                if (code.isExpired(nowMillis) || code.status() == CodeStatus.EXPIRED) {
-                    return new CodeRedeemResult(RedeemOutcome.EXPIRED, code, 0L);
-                }
-                if (code.targetPlayerName() != null && !code.targetPlayerName().isBlank()
-                        && !code.targetPlayerName().equalsIgnoreCase(playerName)) {
-                    return new CodeRedeemResult(RedeemOutcome.WRONG_TARGET, code, 0L);
-                }
-
-                AccountData acc = ensureAccountLocked(c, playerUuid, playerName, nowMillis);
-                if (code.amount() > maxBalance - acc.balance()) {
-                    return new CodeRedeemResult(RedeemOutcome.MAX_BALANCE_EXCEEDED, code, acc.balance());
-                }
-                long newBalance = acc.balance() + code.amount();
-
-                // Atomic single-use claim guard
-                try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE sc_codes SET status = 'USED', used_by_uuid = ?, used_by_name = ?, used_at = ? " +
-                                "WHERE code = ? AND status = 'ACTIVE' AND (expires_at IS NULL OR expires_at > ?)")) {
-                    ps.setString(1, playerUuid.toString());
-                    ps.setString(2, playerName);
-                    ps.setLong(3, nowMillis);
-                    ps.setString(4, normalizedCode);
-                    ps.setLong(5, nowMillis);
-                    if (ps.executeUpdate() != 1) {
-                        return new CodeRedeemResult(RedeemOutcome.ALREADY_USED, code, acc.balance());
-                    }
-                }
-
-                long depositDelta = code.countsAsDeposit() ? code.amount() : 0L;
-                try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = total_deposited + ?, updated_at = ? WHERE uuid = ?")) {
-                    ps.setString(1, acc.username());
-                    ps.setLong(2, code.amount());
-                    ps.setLong(3, depositDelta);
-                    ps.setLong(4, nowMillis);
-                    ps.setString(5, playerUuid.toString());
-                    ps.executeUpdate();
-                }
-
-                TransactionType txType = code.countsAsDeposit() ? TransactionType.CODE_DEPOSIT : TransactionType.CODE_BONUS;
-                insertTransactionLocked(c, playerUuid, acc.username(), txType, code.amount(), newBalance, code.createdBy(), reason, nowMillis);
-                RedeemCode claimed = new RedeemCode(
-                        code.code(), code.amount(), code.countsAsDeposit(), code.targetPlayerName(),
-                        code.note(), code.createdBy(), code.createdAtEpochMillis(), code.expiresAtEpochMillis(),
-                        CodeStatus.USED, playerUuid, playerName, nowMillis
-                );
-                return new CodeRedeemResult(RedeemOutcome.SUCCESS, claimed, newBalance);
-            });
-        }
-    }
-
-    @Override
     public int getPlayerDealPurchases(String dealId, UUID playerUuid) throws SQLException {
         synchronized (lock) {
             return countPlayerDealsLocked(conn(), dealId, playerUuid);
@@ -665,6 +532,9 @@ public final class SqliteStorageProvider implements StorageProvider {
             String reason,
             long nowMillis
     ) throws SQLException {
+        if (price <= 0L) {
+            return new DealPurchaseResult(DealOutcome.DATABASE_ERROR, 0L);
+        }
         synchronized (lock) {
             Connection c = conn();
             return inTransaction(c, () -> {
@@ -675,11 +545,12 @@ public final class SqliteStorageProvider implements StorageProvider {
                 if (globalStock > 0 && countGlobalDealsLocked(c, dealId) >= globalStock) {
                     return new DealPurchaseResult(DealOutcome.OUT_OF_STOCK, acc.balance());
                 }
+                long newSpent = saturatingAdd(acc.totalSpent(), price);
                 try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE sc_accounts SET username = ?, balance = balance - ?, total_spent = total_spent + ?, updated_at = ? WHERE uuid = ? AND balance >= ?")) {
+                        "UPDATE sc_accounts SET username = ?, balance = balance - ?, total_spent = ?, updated_at = ? WHERE uuid = ? AND balance >= ?")) {
                     ps.setString(1, acc.username());
                     ps.setLong(2, price);
-                    ps.setLong(3, price);
+                    ps.setLong(3, newSpent);
                     ps.setLong(4, nowMillis);
                     ps.setString(5, playerUuid.toString());
                     ps.setLong(6, price);
@@ -703,6 +574,347 @@ public final class SqliteStorageProvider implements StorageProvider {
         }
     }
 
+    // --- Personal Flash Offers ("Thính Ưu Đãi Riêng") ---
+
+    @Override
+    public PersonalOffer createPersonalOffer(
+            UUID playerUuid,
+            String playerName,
+            String templateId,
+            String title,
+            long priceVnd,
+            long coinAmount,
+            long createdAt,
+            long expiresAt
+    ) throws SQLException {
+        synchronized (lock) {
+            Connection c = conn();
+            return inTransaction(c, () -> {
+                try (PreparedStatement ps = c.prepareStatement(
+                        "UPDATE sc_personal_offers SET status = 'EXPIRED' WHERE player_uuid = ? AND status = 'ACTIVE'")) {
+                    ps.setString(1, playerUuid.toString());
+                    ps.executeUpdate();
+                }
+                long newId;
+                try (PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO sc_personal_offers(player_uuid, player_name, template_id, title, price_vnd, coin_amount, created_at, expires_at, status) " +
+                                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')",
+                        Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setString(1, playerUuid.toString());
+                    ps.setString(2, playerName);
+                    ps.setString(3, templateId);
+                    ps.setString(4, title);
+                    ps.setLong(5, priceVnd);
+                    ps.setLong(6, coinAmount);
+                    ps.setLong(7, createdAt);
+                    ps.setLong(8, expiresAt);
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        newId = keys.next() ? keys.getLong(1) : 0L;
+                    }
+                }
+                return new PersonalOffer(newId, playerUuid, playerName, templateId, title, priceVnd, coinAmount,
+                        createdAt, expiresAt, "ACTIVE", null, null);
+            });
+        }
+    }
+
+    @Override
+    public Optional<PersonalOffer> getActivePersonalOffer(UUID playerUuid, long nowMillis) throws SQLException {
+        synchronized (lock) {
+            Connection c = conn();
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT * FROM sc_personal_offers WHERE player_uuid = ? AND status = 'ACTIVE' AND expires_at > ? ORDER BY id DESC LIMIT 1")) {
+                ps.setString(1, playerUuid.toString());
+                ps.setLong(2, nowMillis);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return Optional.of(mapOffer(rs));
+                    }
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<PersonalOffer> getPersonalOfferById(long offerId) throws SQLException {
+        synchronized (lock) {
+            Connection c = conn();
+            try (PreparedStatement ps = c.prepareStatement("SELECT * FROM sc_personal_offers WHERE id = ?")) {
+                ps.setLong(1, offerId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return Optional.of(mapOffer(rs));
+                    }
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Long getLastPersonalOfferTime(UUID playerUuid) throws SQLException {
+        synchronized (lock) {
+            Connection c = conn();
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT MAX(created_at) FROM sc_personal_offers WHERE player_uuid = ?")) {
+                ps.setString(1, playerUuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        long val = rs.getLong(1);
+                        return rs.wasNull() ? null : val;
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    @Override
+    public OfferGrantResult claimPersonalOfferAtomic(
+            long offerId,
+            UUID playerUuid,
+            String playerName,
+            String actor,
+            String reason,
+            long maxBalance,
+            long nowMillis
+    ) throws SQLException {
+        synchronized (lock) {
+            Connection c = conn();
+            return inTransaction(c, () -> {
+                PersonalOffer offer = null;
+                try (PreparedStatement ps = c.prepareStatement("SELECT * FROM sc_personal_offers WHERE id = ? AND player_uuid = ?")) {
+                    ps.setLong(1, offerId);
+                    ps.setString(2, playerUuid.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            offer = mapOffer(rs);
+                        }
+                    }
+                }
+                if (offer == null) {
+                    return new OfferGrantResult(false, null, 0L, "offer-not-found");
+                }
+                if ("EXPIRED".equalsIgnoreCase(offer.status())) {
+                    return new OfferGrantResult(false, offer, 0L, "offer-expired");
+                }
+                if (!"ACTIVE".equalsIgnoreCase(offer.status())) {
+                    return new OfferGrantResult(false, offer, 0L, "offer-already-claimed");
+                }
+                if (nowMillis >= offer.expiresAtEpochMillis()) {
+                    try (PreparedStatement ps = c.prepareStatement("UPDATE sc_personal_offers SET status = 'EXPIRED' WHERE id = ?")) {
+                        ps.setLong(1, offerId);
+                        ps.executeUpdate();
+                    }
+                    return new OfferGrantResult(false, offer, 0L, "offer-expired");
+                }
+                if (offer.coinAmount() <= 0L) {
+                    return new OfferGrantResult(false, offer, 0L, "invalid-amount");
+                }
+
+                AccountData acc = ensureAccountLocked(c, playerUuid, playerName, nowMillis);
+                if (offer.coinAmount() > maxBalance - acc.balance()) {
+                    return new OfferGrantResult(false, offer, acc.balance(), "max-balance-exceeded");
+                }
+
+                try (PreparedStatement ps = c.prepareStatement(
+                        "UPDATE sc_personal_offers SET status = 'CLAIMED', granted_by = ?, claimed_at = ? WHERE id = ? AND status = 'ACTIVE'")) {
+                    ps.setString(1, actor);
+                    ps.setLong(2, nowMillis);
+                    ps.setLong(3, offerId);
+                    if (ps.executeUpdate() != 1) {
+                        return new OfferGrantResult(false, offer, acc.balance(), "offer-already-claimed");
+                    }
+                }
+
+                long newBal = acc.balance() + offer.coinAmount();
+                long newDeposited = saturatingAdd(acc.totalDeposited(), offer.coinAmount());
+                try (PreparedStatement ps = c.prepareStatement(
+                        "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = ?, updated_at = ? WHERE uuid = ?")) {
+                    ps.setString(1, acc.username());
+                    ps.setLong(2, offer.coinAmount());
+                    ps.setLong(3, newDeposited);
+                    ps.setLong(4, nowMillis);
+                    ps.setString(5, playerUuid.toString());
+                    ps.executeUpdate();
+                }
+                insertTransactionLocked(c, playerUuid, acc.username(), TransactionType.DEPOSIT, offer.coinAmount(), newBal, actor, reason, nowMillis);
+
+                PersonalOffer claimed = new PersonalOffer(
+                        offer.id(), offer.playerUuid(), acc.username(), offer.templateId(), offer.title(),
+                        offer.priceVnd(), offer.coinAmount(), offer.createdAtEpochMillis(), offer.expiresAtEpochMillis(),
+                        "CLAIMED", actor, nowMillis
+                );
+                return new OfferGrantResult(true, claimed, newBal, null);
+            });
+        }
+    }
+
+    // --- Daily Login Cards (Thẻ Tuần / Thẻ Premium) ---
+
+    @Override
+    public SubscriptionGrantResult createSubscriptionAndClaimDay1Atomic(
+            UUID playerUuid,
+            String playerName,
+            String packageId,
+            String packageName,
+            long priceVnd,
+            List<Long> dailyCoins,
+            String todayYmd,
+            String actor,
+            String reasonDay1,
+            long maxBalance,
+            long nowMillis
+    ) throws SQLException {
+        if (dailyCoins == null || dailyCoins.isEmpty()) {
+            return new SubscriptionGrantResult(false, null, 0L, 0L, "invalid-amount");
+        }
+        synchronized (lock) {
+            Connection c = conn();
+            return inTransaction(c, () -> {
+                AccountData acc = ensureAccountLocked(c, playerUuid, playerName, nowMillis);
+                long day1 = dailyCoins.get(0);
+                if (day1 <= 0L) {
+                    return new SubscriptionGrantResult(false, null, 0L, acc.balance(), "invalid-amount");
+                }
+                if (day1 > maxBalance - acc.balance()) {
+                    return new SubscriptionGrantResult(false, null, 0L, acc.balance(), "max-balance-exceeded");
+                }
+                String serialized = serializeDailyCoins(dailyCoins);
+                String status = dailyCoins.size() <= 1 ? "COMPLETED" : "ACTIVE";
+                long subId;
+                try (PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO sc_subscriptions(player_uuid, player_name, package_id, package_name, price_vnd, daily_coins, claimed_days, last_claim_date, status, granted_by, created_at) " +
+                                "VALUES(?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)",
+                        Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setString(1, playerUuid.toString());
+                    ps.setString(2, acc.username());
+                    ps.setString(3, packageId);
+                    ps.setString(4, packageName);
+                    ps.setLong(5, priceVnd);
+                    ps.setString(6, serialized);
+                    ps.setString(7, todayYmd);
+                    ps.setString(8, status);
+                    ps.setString(9, actor);
+                    ps.setLong(10, nowMillis);
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        subId = keys.next() ? keys.getLong(1) : 0L;
+                    }
+                }
+                long newBal = acc.balance() + day1;
+                long newDeposited = saturatingAdd(acc.totalDeposited(), day1);
+                try (PreparedStatement ps = c.prepareStatement(
+                        "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = ?, updated_at = ? WHERE uuid = ?")) {
+                    ps.setString(1, acc.username());
+                    ps.setLong(2, day1);
+                    ps.setLong(3, newDeposited);
+                    ps.setLong(4, nowMillis);
+                    ps.setString(5, playerUuid.toString());
+                    ps.executeUpdate();
+                }
+                insertTransactionLocked(c, playerUuid, acc.username(), TransactionType.DEPOSIT, day1, newBal, actor, reasonDay1, nowMillis);
+
+                DailySubscription sub = new DailySubscription(
+                        subId, playerUuid, acc.username(), packageId, packageName, priceVnd,
+                        List.copyOf(dailyCoins), 1, todayYmd, status, actor, nowMillis
+                );
+                return new SubscriptionGrantResult(true, sub, day1, newBal, null);
+            });
+        }
+    }
+
+    @Override
+    public List<DailySubscription> getActiveSubscriptions(UUID playerUuid) throws SQLException {
+        synchronized (lock) {
+            Connection c = conn();
+            List<DailySubscription> out = new ArrayList<>();
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT * FROM sc_subscriptions WHERE player_uuid = ? AND status = 'ACTIVE' ORDER BY created_at DESC")) {
+                ps.setString(1, playerUuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(mapSubscription(rs));
+                    }
+                }
+            }
+            return out;
+        }
+    }
+
+    @Override
+    public List<DailyClaimResult> claimDueSubscriptionsAtomic(
+            UUID playerUuid,
+            String playerName,
+            String todayYmd,
+            long maxBalance,
+            long nowMillis
+    ) throws SQLException {
+        synchronized (lock) {
+            Connection c = conn();
+            return inTransaction(c, () -> {
+                List<DailySubscription> active = new ArrayList<>();
+                try (PreparedStatement ps = c.prepareStatement(
+                        "SELECT * FROM sc_subscriptions WHERE player_uuid = ? AND status = 'ACTIVE' ORDER BY id ASC")) {
+                    ps.setString(1, playerUuid.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            active.add(mapSubscription(rs));
+                        }
+                    }
+                }
+                if (active.isEmpty()) {
+                    return List.of();
+                }
+                AccountData acc = ensureAccountLocked(c, playerUuid, playerName, nowMillis);
+                long runningBal = acc.balance();
+                List<DailyClaimResult> claimed = new ArrayList<>();
+
+                for (DailySubscription sub : active) {
+                    if (!sub.canClaimToday(todayYmd)) {
+                        continue;
+                    }
+                    long coin = sub.nextDayCoin();
+                    if (coin <= 0 || coin > maxBalance - runningBal) {
+                        continue;
+                    }
+                    int nextDayNum = sub.claimedDays() + 1;
+                    boolean completed = nextDayNum >= sub.totalDays();
+                    String newStatus = completed ? "COMPLETED" : "ACTIVE";
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "UPDATE sc_subscriptions SET player_name = ?, claimed_days = ?, last_claim_date = ?, status = ? WHERE id = ? AND status = 'ACTIVE'")) {
+                        ps.setString(1, acc.username());
+                        ps.setInt(2, nextDayNum);
+                        ps.setString(3, todayYmd);
+                        ps.setString(4, newStatus);
+                        ps.setLong(5, sub.id());
+                        if (ps.executeUpdate() != 1) {
+                            continue;
+                        }
+                    }
+                    long addedSoFar = (runningBal - acc.balance()) + coin;
+                    long newDeposited = saturatingAdd(acc.totalDeposited(), addedSoFar);
+                    runningBal += coin;
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "UPDATE sc_accounts SET username = ?, balance = balance + ?, total_deposited = ?, updated_at = ? WHERE uuid = ?")) {
+                        ps.setString(1, acc.username());
+                        ps.setLong(2, coin);
+                        ps.setLong(3, newDeposited);
+                        ps.setLong(4, nowMillis);
+                        ps.setString(5, playerUuid.toString());
+                        ps.executeUpdate();
+                    }
+                    String reason = sub.packageName() + " (Ngày " + nextDayNum + "/" + sub.totalDays() + ")";
+                    insertTransactionLocked(c, playerUuid, acc.username(), TransactionType.DEPOSIT, coin, runningBal, "SYSTEM", reason, nowMillis);
+                    claimed.add(new DailyClaimResult(sub.packageName(), nextDayNum, sub.totalDays(), coin, runningBal, completed));
+                }
+                return claimed;
+            });
+        }
+    }
+
     // --- Internal Helpers (caller must hold `lock`) ---
 
     @FunctionalInterface
@@ -710,10 +922,6 @@ public final class SqliteStorageProvider implements StorageProvider {
         T run() throws SQLException;
     }
 
-    /**
-     * Uses explicit SQLite transaction control (autoCommit stays true) so BEGIN IMMEDIATE / COMMIT / ROLLBACK
-     * never conflicts with sqlite-jdbc's implicit transaction handling.
-     */
     private <T> T inTransaction(Connection c, SqlWork<T> work) throws SQLException {
         try (Statement st = c.createStatement()) {
             st.execute("BEGIN IMMEDIATE;");
@@ -727,10 +935,29 @@ public final class SqliteStorageProvider implements StorageProvider {
         } catch (SQLException | RuntimeException ex) {
             try (Statement st = c.createStatement()) {
                 st.execute("ROLLBACK;");
-            } catch (SQLException ignored) {
+            } catch (SQLException rbEx) {
+                ex.addSuppressed(rbEx);
+                resetBrokenConnection();
             }
             throw ex;
         }
+    }
+
+    private void resetBrokenConnection() {
+        if (this.connection != null) {
+            try {
+                this.connection.close();
+            } catch (SQLException ignored) {
+            }
+            this.connection = null;
+        }
+    }
+
+    public static long saturatingAdd(long a, long b) {
+        if (b <= 0L) {
+            return a;
+        }
+        return (a > Long.MAX_VALUE - b) ? Long.MAX_VALUE : a + b;
     }
 
     private Optional<AccountData> findAccountByUuidLocked(Connection c, UUID uuid) throws SQLException {
@@ -856,18 +1083,6 @@ public final class SqliteStorageProvider implements StorageProvider {
         }
     }
 
-    private Optional<RedeemCode> getCodeLocked(Connection c, String normalizedCode) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("SELECT * FROM sc_codes WHERE code = ?")) {
-            ps.setString(1, normalizedCode);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return Optional.of(mapCode(rs));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
     private int countPlayerDealsLocked(Connection c, String dealId, UUID playerUuid) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT COUNT(*) FROM sc_deal_purchases WHERE deal_id = ? AND player_uuid = ?")) {
@@ -900,27 +1115,63 @@ public final class SqliteStorageProvider implements StorageProvider {
         );
     }
 
-    private static RedeemCode mapCode(ResultSet rs) throws SQLException {
-        long expVal = rs.getLong("expires_at");
-        Long expiresAt = rs.wasNull() ? null : expVal;
-        String usedUuidStr = rs.getString("used_by_uuid");
-        UUID usedUuid = (usedUuidStr == null || usedUuidStr.isBlank()) ? null : UUID.fromString(usedUuidStr);
-        long usedAtVal = rs.getLong("used_at");
-        Long usedAt = rs.wasNull() ? null : usedAtVal;
-
-        return new RedeemCode(
-                rs.getString("code"),
-                rs.getLong("amount"),
-                rs.getInt("counts_as_deposit") == 1,
-                rs.getString("target_player"),
-                rs.getString("note"),
-                rs.getString("created_by"),
+    private static PersonalOffer mapOffer(ResultSet rs) throws SQLException {
+        long claimedVal = rs.getLong("claimed_at");
+        Long claimedAt = rs.wasNull() ? null : claimedVal;
+        return new PersonalOffer(
+                rs.getLong("id"),
+                UUID.fromString(rs.getString("player_uuid")),
+                rs.getString("player_name"),
+                rs.getString("template_id"),
+                rs.getString("title"),
+                rs.getLong("price_vnd"),
+                rs.getLong("coin_amount"),
                 rs.getLong("created_at"),
-                expiresAt,
-                CodeStatus.fromString(rs.getString("status")),
-                usedUuid,
-                rs.getString("used_by_name"),
-                usedAt
+                rs.getLong("expires_at"),
+                rs.getString("status"),
+                rs.getString("granted_by"),
+                claimedAt
         );
+    }
+
+    private static DailySubscription mapSubscription(ResultSet rs) throws SQLException {
+        return new DailySubscription(
+                rs.getLong("id"),
+                UUID.fromString(rs.getString("player_uuid")),
+                rs.getString("player_name"),
+                rs.getString("package_id"),
+                rs.getString("package_name"),
+                rs.getLong("price_vnd"),
+                parseDailyCoins(rs.getString("daily_coins")),
+                rs.getInt("claimed_days"),
+                rs.getString("last_claim_date"),
+                rs.getString("status"),
+                rs.getString("granted_by"),
+                rs.getLong("created_at")
+        );
+    }
+
+    private static String serializeDailyCoins(List<Long> list) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(list.get(i));
+        }
+        return sb.toString();
+    }
+
+    private static List<Long> parseDailyCoins(String raw) {
+        List<Long> out = new ArrayList<>();
+        if (raw == null || raw.isBlank()) {
+            return out;
+        }
+        for (String part : raw.split(",")) {
+            try {
+                long v = Long.parseLong(part.trim());
+                if (v > 0) out.add(v);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return out;
     }
 }

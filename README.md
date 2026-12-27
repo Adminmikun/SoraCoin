@@ -1,6 +1,6 @@
 # SoraCoin v1.0.0
 
-Plugin tiền tệ nạp chính thức cho máy chủ **SoraMC** (Leaf/Paper `26.2`, Java `25`), thay thế hoàn toàn **PlayerPoints** với hệ thống Ví GUI không kính nền (tối ưu Java & Bedrock), Lịch Sử Nạp/Tiêu tách biệt, Bảng Top Coin & Top Đại Gia Nạp, Gói Nạp Mới, Gói Ưu Đãi và hệ thống **Code Nạp 1 lượt** (tùy chọn không HSD hoặc có HSD theo giờ `UTC+7`).
+Plugin tiền tệ nạp chính thức cho máy chủ **SoraMC** (Leaf/Paper `26.2`, Java `25`), thay thế hoàn toàn **PlayerPoints** và chạy song song với **SoraNap v1.4.3**. Tích hợp Ví GUI 6 mục đối xứng không kính nền (tối ưu Java & Bedrock), Lịch Sử Nạp/Tiêu tách biệt theo giờ `UTC+7`, Bảng Top Coin & Top Đại Gia Nạp, Gói Nạp Mới và Gói Ưu Đãi.
 
 ## Hướng dẫn Build bằng Maven (Termux / Linux)
 
@@ -12,7 +12,7 @@ File đầu ra nằm tại `target/SoraCoin-1.0.0.jar`. Copy vào thư mục `pl
 
 ## Chuyển dữ liệu từ PlayerPoints
 
-1. Cài `SoraCoin-1.0.0.jar` vào `plugins/` (có thể giữ thư mục `plugins/PlayerPoints/playerpoints.db`).
+1. Cài `SoraCoin-1.0.0.jar` vào `plugins/` (giữ nguyên thư mục `plugins/PlayerPoints/playerpoints.db`).
 2. Chạy lệnh trên console:
    ```text
    coin admin migrate playerpoints

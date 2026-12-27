@@ -39,7 +39,7 @@ public final class TextUtil {
         if (input == null) {
             return "";
         }
-        return input.replaceAll("(?i)[&§][0-9A-FK-ORX]", "");
+        return input.replaceAll("(?i)(?:&#[0-9A-F]{6}|[&§][0-9A-FK-ORX])", "");
     }
 
     public static String formatNumber(long amount) {

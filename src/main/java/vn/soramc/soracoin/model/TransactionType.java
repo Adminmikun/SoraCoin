@@ -1,10 +1,10 @@
 package vn.soramc.soracoin.model;
 
+import java.util.Locale;
+
 public enum TransactionType {
     DEPOSIT(true),
     ADMIN_GIVE(true),
-    CODE_DEPOSIT(true),
-    CODE_BONUS(true),
     PAY_RECEIVE(true),
     MIGRATE(true),
 
@@ -26,8 +26,11 @@ public enum TransactionType {
     }
 
     public static TransactionType fromString(String value) {
+        if (value == null || value.isBlank()) {
+            return SPEND;
+        }
         try {
-            return TransactionType.valueOf(value.toUpperCase());
+            return TransactionType.valueOf(value.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
             return SPEND;
         }

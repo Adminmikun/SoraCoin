@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,7 +33,9 @@ public final class CoinService {
     private final DiscordWebhookLogger webhook;
     private final ExecutorService dbExecutor;
 
+    private final Object cacheLock = new Object();
     private final Map<UUID, AccountData> cache = new ConcurrentHashMap<>();
+    private final Set<UUID> onlineUsers = ConcurrentHashMap.newKeySet();
     private volatile List<TopEntry> topBalanceCache = Collections.emptyList();
     private volatile List<TopEntry> topDepositedCache = Collections.emptyList();
 
@@ -79,12 +82,37 @@ public final class CoinService {
 
     public void putCache(AccountData data) {
         if (data != null) {
-            cache.put(data.uuid(), data);
+            synchronized (cacheLock) {
+                cache.put(data.uuid(), data);
+            }
+        }
+    }
+
+    public void putCacheIfPresent(AccountData data) {
+        if (data != null) {
+            synchronized (cacheLock) {
+                if (onlineUsers.contains(data.uuid())) {
+                    cache.put(data.uuid(), data);
+                }
+            }
+        }
+    }
+
+    public void markOnline(UUID uuid) {
+        if (uuid != null) {
+            synchronized (cacheLock) {
+                onlineUsers.add(uuid);
+            }
         }
     }
 
     public void evictCache(UUID uuid) {
-        cache.remove(uuid);
+        if (uuid != null) {
+            synchronized (cacheLock) {
+                onlineUsers.remove(uuid);
+                cache.remove(uuid);
+            }
+        }
     }
 
     public List<TopEntry> getCachedTopBalance() {
@@ -110,10 +138,31 @@ public final class CoinService {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 AccountData data = storage.getOrCreateAccount(uuid, username);
-                cache.put(uuid, data);
+                synchronized (cacheLock) {
+                    if (onlineUsers.contains(uuid)) {
+                        cache.put(uuid, data);
+                    }
+                }
                 return data;
             } catch (SQLException ex) {
                 plugin.getLogger().severe("Failed to load account " + uuid + ": " + ex.getMessage());
+                return AccountData.empty(uuid, username);
+            }
+        }, dbExecutor);
+    }
+
+    public CompletableFuture<AccountData> fetchAccountAsync(UUID uuid, String username) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                AccountData data = storage.getOrCreateAccount(uuid, username);
+                synchronized (cacheLock) {
+                    if (onlineUsers.contains(uuid)) {
+                        cache.put(uuid, data);
+                    }
+                }
+                return data;
+            } catch (SQLException ex) {
+                plugin.getLogger().severe("Failed to fetch account " + uuid + ": " + ex.getMessage());
                 return AccountData.empty(uuid, username);
             }
         }, dbExecutor);
@@ -151,7 +200,7 @@ public final class CoinService {
                         uuid, username, amount, countsAsDeposit, type, actor, reason, config.maxBalance(), now
                 );
                 if (res.success()) {
-                    storage.findAccountByUuid(uuid).ifPresent(this::putCache);
+                    storage.findAccountByUuid(uuid).ifPresent(this::putCacheIfPresent);
                     if (config.webhookLogAdminBalance() || amount >= config.largeTransactionThreshold()) {
                         webhook.send(
                                 countsAsDeposit ? "Nạp Sora Coin (+Deposit)" : "Admin Cộng Sora Coin",
@@ -186,7 +235,7 @@ public final class CoinService {
             try {
                 StorageProvider.BalanceMutationResult res = storage.take(uuid, username, amount, type, actor, reason, now);
                 if (res.success()) {
-                    storage.findAccountByUuid(uuid).ifPresent(this::putCache);
+                    storage.findAccountByUuid(uuid).ifPresent(this::putCacheIfPresent);
                     if (config.webhookLogAdminBalance() && type == TransactionType.ADMIN_TAKE) {
                         webhook.send(
                                 "Trừ Sora Coin",
@@ -223,7 +272,7 @@ public final class CoinService {
             try {
                 StorageProvider.BalanceMutationResult res = storage.setBalance(uuid, username, newBalance, type, actor, reason, now);
                 if (res.success()) {
-                    storage.findAccountByUuid(uuid).ifPresent(this::putCache);
+                    storage.findAccountByUuid(uuid).ifPresent(this::putCacheIfPresent);
                     if (config.webhookLogAdminBalance()) {
                         webhook.send(
                                 isReset ? "Reset Sora Coin" : "Đặt Số Dư Sora Coin",
@@ -266,8 +315,8 @@ public final class CoinService {
                         fromUuid, fromName, toUuid, toName, grossAmount, netAmount, tax, reasonOut, reasonIn, config.maxBalance(), now
                 );
                 if (res.success()) {
-                    storage.findAccountByUuid(fromUuid).ifPresent(this::putCache);
-                    storage.findAccountByUuid(toUuid).ifPresent(this::putCache);
+                    storage.findAccountByUuid(fromUuid).ifPresent(this::putCacheIfPresent);
+                    storage.findAccountByUuid(toUuid).ifPresent(this::putCacheIfPresent);
                     if (grossAmount >= config.largeTransactionThreshold()) {
                         webhook.send(
                                 "Chuyển Khoản Sora Coin Lớn",
@@ -286,13 +335,14 @@ public final class CoinService {
     }
 
     public CompletableFuture<HistoryPage> getHistoryPageAsync(UUID uuid, boolean incoming, int page, int pageSize) {
+        int safePageSize = Math.max(1, Math.min(36, pageSize));
         return CompletableFuture.supplyAsync(() -> {
             try {
                 int total = storage.countTransactions(uuid, incoming);
-                int maxPage = Math.max(1, (int) Math.ceil((double) total / pageSize));
+                int maxPage = Math.max(1, (int) Math.ceil((double) total / safePageSize));
                 int safePage = Math.max(1, Math.min(page, maxPage));
-                int offset = (safePage - 1) * pageSize;
-                List<TransactionRecord> records = storage.getTransactions(uuid, incoming, pageSize, offset);
+                int offset = (safePage - 1) * safePageSize;
+                List<TransactionRecord> records = storage.getTransactions(uuid, incoming, safePageSize, offset);
                 return new HistoryPage(records, safePage, maxPage, total);
             } catch (SQLException ex) {
                 plugin.getLogger().warning("getHistoryPageAsync failed: " + ex.getMessage());
@@ -342,7 +392,7 @@ public final class CoinService {
                         dealId, playerUuid, playerName, price, maxPerPlayer, globalStock, reason, now
                 );
                 if (res.outcome() == StorageProvider.DealOutcome.SUCCESS) {
-                    storage.findAccountByUuid(playerUuid).ifPresent(this::putCache);
+                    storage.findAccountByUuid(playerUuid).ifPresent(this::putCacheIfPresent);
                 }
                 return res;
             } catch (SQLException ex) {

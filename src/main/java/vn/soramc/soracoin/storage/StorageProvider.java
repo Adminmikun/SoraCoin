@@ -1,8 +1,8 @@
 package vn.soramc.soracoin.storage;
 
 import vn.soramc.soracoin.model.AccountData;
-import vn.soramc.soracoin.model.CodeStatus;
-import vn.soramc.soracoin.model.RedeemCode;
+import vn.soramc.soracoin.model.DailySubscription;
+import vn.soramc.soracoin.model.PersonalOffer;
 import vn.soramc.soracoin.model.TopEntry;
 import vn.soramc.soracoin.model.TransactionRecord;
 import vn.soramc.soracoin.model.TransactionType;
@@ -100,25 +100,7 @@ public interface StorageProvider {
 
     int getRankByDeposited(UUID uuid) throws SQLException;
 
-    // Single-use Redeem Codes
-    void createCode(RedeemCode code) throws SQLException;
-
-    Optional<RedeemCode> getCode(String normalizedCode) throws SQLException;
-
-    List<RedeemCode> listCodes(CodeStatus filterStatus, long nowMillis, int limit) throws SQLException;
-
-    boolean revokeCode(String normalizedCode) throws SQLException;
-
-    CodeRedeemResult redeemCode(
-            String normalizedCode,
-            UUID playerUuid,
-            String playerName,
-            long maxBalance,
-            long nowMillis,
-            String reason
-    ) throws SQLException;
-
-    // Promo Deals
+    // Promo Deals (coin-bought)
     int getPlayerDealPurchases(String dealId, UUID playerUuid) throws SQLException;
 
     int getGlobalDealPurchases(String dealId) throws SQLException;
@@ -131,6 +113,59 @@ public interface StorageProvider {
             int maxPerPlayer,
             int globalStock,
             String reason,
+            long nowMillis
+    ) throws SQLException;
+
+    // Personal Flash Offers ("Thính Ưu Đãi Riêng")
+    PersonalOffer createPersonalOffer(
+            UUID playerUuid,
+            String playerName,
+            String templateId,
+            String title,
+            long priceVnd,
+            long coinAmount,
+            long createdAt,
+            long expiresAt
+    ) throws SQLException;
+
+    Optional<PersonalOffer> getActivePersonalOffer(UUID playerUuid, long nowMillis) throws SQLException;
+
+    Optional<PersonalOffer> getPersonalOfferById(long offerId) throws SQLException;
+
+    Long getLastPersonalOfferTime(UUID playerUuid) throws SQLException;
+
+    OfferGrantResult claimPersonalOfferAtomic(
+            long offerId,
+            UUID playerUuid,
+            String playerName,
+            String actor,
+            String reason,
+            long maxBalance,
+            long nowMillis
+    ) throws SQLException;
+
+    // Daily Login Cards (Thẻ Tuần / Thẻ Premium)
+    SubscriptionGrantResult createSubscriptionAndClaimDay1Atomic(
+            UUID playerUuid,
+            String playerName,
+            String packageId,
+            String packageName,
+            long priceVnd,
+            List<Long> dailyCoins,
+            String todayYmd,
+            String actor,
+            String reasonDay1,
+            long maxBalance,
+            long nowMillis
+    ) throws SQLException;
+
+    List<DailySubscription> getActiveSubscriptions(UUID playerUuid) throws SQLException;
+
+    List<DailyClaimResult> claimDueSubscriptionsAtomic(
+            UUID playerUuid,
+            String playerName,
+            String todayYmd,
+            long maxBalance,
             long nowMillis
     ) throws SQLException;
 
@@ -148,19 +183,6 @@ public interface StorageProvider {
     ) {
     }
 
-    enum RedeemOutcome {
-        SUCCESS,
-        NOT_FOUND,
-        ALREADY_USED,
-        REVOKED,
-        EXPIRED,
-        WRONG_TARGET,
-        MAX_BALANCE_EXCEEDED
-    }
-
-    record CodeRedeemResult(RedeemOutcome outcome, RedeemCode code, long newBalance) {
-    }
-
     enum DealOutcome {
         SUCCESS,
         NOT_ENOUGH_COIN,
@@ -170,5 +192,14 @@ public interface StorageProvider {
     }
 
     record DealPurchaseResult(DealOutcome outcome, long newBalance) {
+    }
+
+    record OfferGrantResult(boolean success, PersonalOffer offer, long newBalance, String errorKey) {
+    }
+
+    record SubscriptionGrantResult(boolean success, DailySubscription subscription, long day1Coins, long newBalance, String errorKey) {
+    }
+
+    record DailyClaimResult(String packageName, int dayNumber, int totalDays, long coinsReceived, long newBalance, boolean completed) {
     }
 }

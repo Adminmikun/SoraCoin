@@ -13,6 +13,10 @@ import java.time.Instant;
 import java.util.Locale;
 
 public final class DiscordWebhookLogger {
+    private static final int MAX_TITLE_LEN = 256;
+    private static final int MAX_DESC_LEN = 4096;
+    private static final int MAX_FOOTER_LEN = 2048;
+
     private final SoraCoinPlugin plugin;
     private final ConfigManager config;
     private final HttpClient httpClient;
@@ -26,7 +30,7 @@ public final class DiscordWebhookLogger {
     }
 
     public void close() {
-        httpClient.close();
+        httpClient.shutdownNow();
     }
 
     public void send(String title, String description, int colorDecimal) {
@@ -44,10 +48,20 @@ public final class DiscordWebhookLogger {
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
             return;
         }
+        int port = uri.getPort();
+        if (port != -1 && port != 443) {
+            plugin.getLogger().warning("Rejected Discord webhook with non-standard port: " + port);
+            return;
+        }
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         if (!host.equals("discord.com") && !host.equals("discordapp.com")
                 && !host.endsWith(".discord.com") && !host.endsWith(".discordapp.com")) {
             plugin.getLogger().warning("Rejected non-Discord webhook host: " + host);
+            return;
+        }
+        String path = uri.getPath();
+        if (path == null || !path.startsWith("/api/webhooks/")) {
+            plugin.getLogger().warning("Rejected Discord webhook path (must start with /api/webhooks/).");
             return;
         }
 
@@ -56,10 +70,14 @@ public final class DiscordWebhookLogger {
         String tzLabel = "Z".equals(offset) ? "UTC+0" : "UTC" + offset;
         String timestamp = TimeUtil.formatDateTime(now, config.zoneId()) + " (" + tzLabel + ")";
 
-        String payload = "{\"allowed_mentions\":{\"parse\":[]},\"embeds\":[{\"title\":\"" + escapeJson(title)
-                + "\",\"description\":\"" + escapeJson(description)
+        String safeTitle = truncate(title, MAX_TITLE_LEN);
+        String safeDesc = truncate(description, MAX_DESC_LEN);
+        String safeFooter = truncate("SoraCoin • " + timestamp, MAX_FOOTER_LEN);
+
+        String payload = "{\"allowed_mentions\":{\"parse\":[]},\"embeds\":[{\"title\":\"" + escapeJson(safeTitle)
+                + "\",\"description\":\"" + escapeJson(safeDesc)
                 + "\",\"color\":" + colorDecimal
-                + ",\"footer\":{\"text\":\"SoraCoin • " + escapeJson(timestamp) + "\"}}]}";
+                + ",\"footer\":{\"text\":\"" + escapeJson(safeFooter) + "\"}}]}";
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(uri)
@@ -70,10 +88,25 @@ public final class DiscordWebhookLogger {
                 .build();
 
         httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+                .thenAccept(res -> {
+                    if (res != null && res.statusCode() >= 400) {
+                        plugin.getLogger().warning("Discord webhook returned HTTP " + res.statusCode());
+                    }
+                })
                 .exceptionally(ex -> {
                     plugin.getLogger().warning("Discord webhook send failed: " + ex.getMessage());
                     return null;
                 });
+    }
+
+    private static String truncate(String input, int maxLen) {
+        if (input == null) {
+            return "";
+        }
+        if (input.length() <= maxLen) {
+            return input;
+        }
+        return input.substring(0, Math.max(0, maxLen - 3)) + "...";
     }
 
     private static String escapeJson(String input) {
