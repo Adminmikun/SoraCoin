@@ -1,0 +1,119 @@
+# ==========================================
+# SoraCoin v1.0.0 - Goi Nap Moi & Goi Uu Dai
+# Chuan giao dien SoraMC: Khong glass pane, toi uu Java & Bedrock
+# ==========================================
+
+topup-packages:
+  goi_tan_thu:
+    slot: 10
+    material: "GOLD_NUGGET"
+    name: "&a&lGÓI TÂN THỦ - 20.000đ"
+    lore:
+      - "&7Nhận ngay: &e&l20 Sora Coin"
+      - "&7Phù hợp trải nghiệm mở khóa tiện ích cơ bản."
+      - ""
+      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
+    # Lenh chay phia nguoi choi (co delay 3 tick sau khi dong GUI de tuong thich Bedrock)
+    player-command: "nap"
+    chat-lines: []
+
+  goi_tiet_kiem:
+    slot: 12
+    material: "GOLD_INGOT"
+    name: "&b&lGÓI TIẾT KIỆM - 50.000đ"
+    lore:
+      - "&7Nhận ngay: &e&l50 Sora Coin"
+      - "&7Đủ mua ngay &6Rank VIP &7hoặc &dSoraPass Premium&7!"
+      - ""
+      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
+    player-command: "nap"
+    chat-lines: []
+
+  goi_dai_gia:
+    slot: 14
+    material: "GOLD_BLOCK"
+    name: "&6&lGÓI ĐẠI GIA - 200.000đ"
+    lore:
+      - "&7Nhận ngay: &e&l200 Sora Coin"
+      - "&7Tích lũy lên thẳng &6Top Đại Gia Nạp&7!"
+      - "&7Hỗ trợ nhận qua &fSoraNap &7hoặc &eCode Nạp 1 lượt&7."
+      - ""
+      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
+    player-command: "nap"
+    chat-lines: []
+
+  goi_tet_2027:
+    slot: 16
+    material: "NETHER_STAR"
+    name: "&c&lGÓI ĐẶC BIỆT TẾT 2027 - 500.000đ"
+    lore:
+      - "&7Nhận ngay: &e&l500 Sora Coin"
+      - "&7Ưu tiên nhận khuyến mãi sự kiện Tết Đinh Mùi 2027."
+      - "&7Liên hệ Admin qua Discord để nhận mã nạp nhanh."
+      - ""
+      - "&e▶ Bấm để mở hướng dẫn nạp (/nap)"
+    player-command: "nap"
+    chat-lines:
+      - "&6&l[SoraCoin] &7Liên hệ Admin tại Discord SoraMC để chuyển khoản nhận Code Nạp 1 lượt!"
+
+promo-deals:
+  combo_tan_thu_1lan:
+    slot: 11
+    material: "EMERALD"
+    name: "&a&lCOMBO TÂN THỦ (GIẢM 40%)"
+    price: 30
+    max-per-player: 1
+    global-stock: -1
+    # Dinh dang UTC+7: yyyy-MM-dd HH:mm (de trong = luon mo)
+    start-at: ""
+    end-at: ""
+    lore:
+      - "&7Giá ưu đãi: &e&l30 Sora Coin &8(Gốc 50 SC)"
+      - "&7Quà nhận được:"
+      - "&8• &f2x Chìa Khóa Spawner"
+      - "&8• &a$100,000 Money"
+      - ""
+      - "&7Giới hạn: &f%bought%/%max_player% lượt của bạn"
+      - "&e▶ Bấm để mua gói ưu đãi"
+    console-commands:
+      - "eco give %player% 100000"
+
+  combo_cuoi_tuan:
+    slot: 13
+    material: "DIAMOND"
+    name: "&b&lCOMBO CUỐI TUẦN GIỚI HẠN"
+    price: 80
+    max-per-player: 2
+    global-stock: 20
+    start-at: ""
+    end-at: ""
+    lore:
+      - "&7Giá ưu đãi: &e&l80 Sora Coin"
+      - "&7Quà nhận được:"
+      - "&8• &fGói quà sự kiện cuối tuần SoraMC"
+      - ""
+      - "&7Tồn kho server: &e%stock_left%&7/%stock_max%"
+      - "&7Lượt mua của bạn: &f%bought%/%max_player%"
+      - "&e▶ Bấm để mua gói ưu đãi"
+    console-commands:
+      - "eco give %player% 300000"
+
+  combo_vip_boost:
+    slot: 15
+    material: "NETHERITE_INGOT"
+    name: "&d&lGÓI ƯU ĐÃI SORA PASS"
+    price: 120
+    max-per-player: 1
+    global-stock: 10
+    start-at: ""
+    end-at: ""
+    lore:
+      - "&7Giá ưu đãi: &e&l120 Sora Coin"
+      - "&7Quà nhận được:"
+      - "&8• &fGói tài nguyên tăng tốc mùa giải"
+      - ""
+      - "&7Tồn kho server: &e%stock_left%&7/%stock_max%"
+      - "&7Lượt mua của bạn: &f%bought%/%max_player%"
+      - "&e▶ Bấm để mua gói ưu đãi"
+    console-commands:
+      - "eco give %player% 500000"

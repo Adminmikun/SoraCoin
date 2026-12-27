@@ -1,0 +1,103 @@
+name: SoraCoin
+version: '${project.version}'
+main: vn.soramc.soracoin.SoraCoinPlugin
+api-version: '26.2'
+author: SoraMC
+description: He thong tien te nap Sora Coin, Vi GUI, Lich Su Nap/Tieu, Top Coin, Goi Uu Dai va Code Nap 1 luot.
+softdepend:
+  - PlaceholderAPI
+  - PlayerPoints
+
+commands:
+  coin:
+    description: Mo Vi Sora Coin va quan ly Sora Coin
+    usage: /coin
+    aliases:
+      - soracoin
+
+permissions:
+  soracoin.use:
+    description: Mo GUI /coin va xem so du cua ban than
+    default: true
+  soracoin.pay:
+    description: Chuyen Sora Coin cho nguoi choi khac
+    default: true
+  soracoin.top:
+    description: Xem bang xep hang Sora Coin
+    default: true
+  soracoin.history:
+    description: Xem lich su nap va lich su tieu cua ban than
+    default: true
+  soracoin.code.redeem:
+    description: Nhap code nap Sora Coin
+    default: true
+  soracoin.packages:
+    description: Xem Goi Nap Moi va mua Goi Uu Dai
+    default: true
+
+  soracoin.look.others:
+    description: Xem so du Sora Coin cua nguoi khac
+    default: op
+  soracoin.admin.log:
+    description: Xem lich su nap/tieu cua nguoi khac
+    default: op
+  soracoin.code.info:
+    description: Tra cuu thong tin ma nap
+    default: op
+  soracoin.code.list:
+    description: Xem danh sach ma nap
+    default: op
+
+  soracoin.admin.give:
+    description: Cong Sora Coin cho nguoi choi (give / giveall)
+    default: op
+  soracoin.admin.take:
+    description: Tru Sora Coin cua nguoi choi
+    default: op
+  soracoin.admin.set:
+    description: Dat hoac reset Sora Coin cua nguoi choi
+    default: op
+  soracoin.admin.broadcast:
+    description: Phat thong bao so du Sora Coin cua nguoi choi
+    default: op
+  soracoin.admin.code.create:
+    description: Tao ma nap don le hoac hang loat (taoma / gen)
+    default: op
+  soracoin.admin.code.revoke:
+    description: Thu hoi/huy ma nap chua su dung
+    default: op
+  soracoin.admin.migrate:
+    description: Di chuyen du lieu tu PlayerPoints sang SoraCoin
+    default: op
+  soracoin.admin.reload:
+    description: Tai lai cau hinh plugin SoraCoin
+    default: op
+
+  soracoin.staff:
+    description: Nhom quyen xem ho tro chi doc cho Helper/Staff
+    default: op
+    children:
+      soracoin.look.others: true
+      soracoin.admin.log: true
+      soracoin.code.info: true
+      soracoin.code.list: true
+
+  soracoin.admin.*:
+    description: Toan quyen quan tri SoraCoin
+    default: op
+    children:
+      soracoin.use: true
+      soracoin.pay: true
+      soracoin.top: true
+      soracoin.history: true
+      soracoin.code.redeem: true
+      soracoin.packages: true
+      soracoin.staff: true
+      soracoin.admin.give: true
+      soracoin.admin.take: true
+      soracoin.admin.set: true
+      soracoin.admin.broadcast: true
+      soracoin.admin.code.create: true
+      soracoin.admin.code.revoke: true
+      soracoin.admin.migrate: true
+      soracoin.admin.reload: true

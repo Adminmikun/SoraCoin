@@ -1,0 +1,67 @@
+# ==========================================
+# SoraCoin v1.0.0 - Cau Hinh Chinh
+# Server: SoraMC (Leaf/Paper 26.2, Java 25)
+# Mui gio mac dinh: Asia/Ho_Chi_Minh (UTC+7)
+# ==========================================
+
+general:
+  timezone: "Asia/Ho_Chi_Minh"
+  currency-name: "Sora Coin"
+  currency-short: "SC"
+  # Mau ly do mac dinh khi cong coin co co --deposit ma khong ghi --reason
+  # Bien ho tro: {date} (dd/MM/yyyy), {time} (HH:mm), {datetime} (HH:mm dd/MM/yyyy)
+  default-deposit-reason: "Nạp ngày {date} ({time})"
+  default-give-reason: "Admin cộng ngày {date} ({time})"
+  default-take-reason: "Tiêu dùng ngày {date} ({time})"
+  # Thue chuyen khoan (/coin pay), 0.0 = mien thue, 0.05 = 5%
+  pay-tax-rate: 0.0
+  min-pay-amount: 1
+  max-balance: 1000000000
+
+storage:
+  type: "SQLITE"
+  sqlite-file: "soracoin.db"
+  # So luong ban ghi lich su hien thi moi trang trong GUI
+  history-page-size: 36
+  # Chu ky lam moi cache BXH (giay)
+  leaderboard-refresh-seconds: 60
+
+redeem-code:
+  prefix: "SORA"
+  # Do dai moi nhom ky tu ngau nhien (SORA-XXXX-XXXX)
+  segment-length: 4
+  segments: 2
+  # Chong do ma (brute-force)
+  max-failed-attempts: 5
+  failed-window-minutes: 10
+  lockout-minutes: 15
+  # Thoi gian cho nguoi choi nhap ma vao chat sau khi bam nut trong GUI (giay)
+  chat-input-timeout-seconds: 30
+  # Danh sach lenh tuy chon chay khi nguoi choi nhap thanh cong CODE NAP THAT (--deposit)
+  # Bien ho tro: %player%, %amount%, %code%, %note%
+  on-deposit-code-commands: []
+
+gui:
+  # Khong dung glass pane filler theo chuan SoraMC (Java + Bedrock)
+  main-title: "&6&lVÍ SORA COIN"
+  deposit-history-title: "&a&lLỊCH SỬ NẠP &7(Trang %page%)"
+  spend-history-title: "&c&lLỊCH SỬ TIÊU &7(Trang %page%)"
+  top-balance-title: "&e&lTOP SORA COIN &7(Đang giữ)"
+  top-deposit-title: "&6&lTOP ĐẠI GIA NẠP &7(Tích lũy)"
+  topup-packages-title: "&b&lGÓI NẠP MỚI"
+  promo-deals-title: "&d&lGÓI ƯU ĐÃI SORA COIN"
+  confirm-title: "&e&lXÁC NHẬN MUA GÓI"
+  # So tick delay sau khi dong GUI truoc khi chay lenh mo GUI plugin khac (chong loi Bedrock Geyser)
+  external-gui-delay-ticks: 3
+
+discord-webhook:
+  enabled: false
+  # Dien URL webhook cua kenh log admin (khong chia se cong khai)
+  url: ""
+  log-admin-balance-changes: true
+  log-code-create: true
+  log-code-redeem: true
+  log-code-revoke: true
+  log-rate-limit-alert: true
+  # Canh bao neu 1 giao dich don le vuot muc nay
+  large-transaction-alert-threshold: 1000

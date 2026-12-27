@@ -1,0 +1,61 @@
+# ==========================================
+# SoraCoin v1.0.0 - Thong Bao Tieng Viet
+# ==========================================
+
+prefix: "&6&l[SoraCoin] &r"
+no-permission: "&cBạn không có quyền sử dụng lệnh này."
+player-only: "&cLệnh này chỉ dành cho người chơi trong game."
+player-not-found: "&cKhông tìm thấy người chơi &e%player%&c."
+invalid-amount: "&cSố lượng Sora Coin không hợp lệ (phải lớn hơn 0)."
+max-balance-exceeded: "&cSố dư sau giao dịch vượt quá giới hạn tối đa cho phép."
+not-enough-coin: "&cBạn không đủ Sora Coin! Cần &e%needed% SC&c, hiện có &e%balance% SC&c."
+database-error: "&cĐã xảy ra lỗi hệ thống khi xử lý giao dịch. Vui lòng thử lại sau."
+reloaded: "&aĐã tải lại toàn bộ cấu hình SoraCoin thành công!"
+
+balance-self: "&7Số dư hiện tại của bạn: &e&l%balance% Sora Coin &8(&aĐã nạp: %deposited% &8| &cĐã tiêu: %spent%&8)"
+balance-other: "&7Số dư của &f%player%&7: &e&l%balance% Sora Coin &8(&aĐã nạp: %deposited% &8| &cĐã tiêu: %spent%&8)"
+broadcast-balance: "&6%player% &7hiện đang sở hữu &e&l%balance% Sora Coin&7!"
+
+admin-give: "&aĐã cộng &e%amount% SC &acho &f%player%&a. Số dư mới: &e%balance% SC&a. &7(%reason%)"
+admin-give-target: "&aBạn vừa nhận được &e+%amount% Sora Coin&a! &7(%reason%)"
+admin-giveall: "&aĐã cộng &e%amount% SC &acho &f%count% &angười chơi đang online."
+admin-take: "&aĐã trừ &e%amount% SC &acủa &f%player%&a. Số dư mới: &e%balance% SC&a. &7(%reason%)"
+admin-take-target: "&cTài khoản của bạn vừa trừ &e-%amount% Sora Coin&c. &7(%reason%)"
+admin-set: "&aĐã đặt số dư của &f%player% &athành &e%balance% SC&a."
+admin-reset: "&aĐã đặt lại số dư của &f%player% &avề &e0 SC&a."
+
+pay-self: "&cBạn không thể tự chuyển Sora Coin cho chính mình."
+pay-min: "&cSố lượng chuyển tối thiểu là &e%min% SC&c."
+pay-sent: "&aBạn đã chuyển &e%amount% SC &acho &f%target%&a. &7(Phí: %tax% SC | Còn lại: %balance% SC)"
+pay-received: "&aBạn vừa nhận &e+%amount% SC &atừ &f%sender%&a!"
+
+code-usage: "&eCách dùng: &f/coin code <mã_nạp>"
+code-chat-prompt: "&eHãy gõ &f&lMÃ NẠP SORA COIN &evào khung chat (gõ &chuy &eđể hủy, tin nhắn sẽ được ẩn):"
+code-chat-cancelled: "&7Đã hủy thao tác nhập mã nạp."
+code-chat-timeout: "&cĐã hết thời gian chờ nhập mã nạp."
+code-rate-limited: "&cBạn nhập sai quá nhiều lần! Vui lòng đợi &e%minutes% phút &crồi thử lại."
+code-invalid: "&cMã nạp không tồn tại hoặc không chính xác."
+code-used: "&cMã nạp này đã được sử dụng trước đó."
+code-revoked: "&cMã nạp này đã bị quản trị viên thu hồi."
+code-expired: "&cMã nạp này đã hết hạn sử dụng."
+code-wrong-target: "&cMã nạp này được khóa riêng cho người chơi khác."
+code-redeem-success: "&a&lNẠP THÀNH CÔNG! &7Bạn vừa nhận &e&l+%amount% Sora Coin &7từ mã &f%code%&7! Số dư mới: &e%balance% SC&7."
+code-redeem-title: "&6&l+%amount% SORA COIN"
+code-redeem-subtitle: "&aNhập mã nạp thành công!"
+
+code-created-header: "&aĐã tạo mã nạp 1 lượt thành công:"
+code-created-line: "&7Mã: &e&l%code% &8| &7Mệnh giá: &a%amount% SC &8| &7HSD: &f%expiry% &8| &7Khóa tên: &f%target% &8| &7Loại: &b%kind%"
+code-copy-button: "&a&l[BẤM ĐỂ SAO CHÉP MÃ]"
+code-copy-hover: "&7Bấm để copy mã &e%code% &7vào khay nhớ tạm"
+code-gen-done: "&aĐã tạo &e%count% &amã nạp (&e%amount% SC/mã&a) và lưu tại: &f%file%"
+code-revoked-ok: "&aĐã thu hồi mã nạp &e%code% &athành công."
+code-revoked-fail: "&cKhông thể thu hồi mã &e%code% &c(không tồn tại hoặc đã được sử dụng)."
+
+deal-bought: "&aMua thành công gói &d%name% &avới giá &e%price% SC&a!"
+deal-limit-reached: "&cBạn đã đạt giới hạn lượt mua của gói này."
+deal-out-of-stock: "&cGói ưu đãi này đã hết số lượng toàn server."
+deal-not-active: "&cGói ưu đãi này hiện chưa mở bán hoặc đã hết hạn."
+
+migrate-start: "&eĐang tiến hành quét và chuyển dữ liệu từ PlayerPoints sang SoraCoin..."
+migrate-done: "&aHoàn tất di chuyển dữ liệu! Đã nhập &e%imported% &atài khoản (tổng &e%total% SC&a), bỏ qua &7%skipped% &atài khoản đã chuyển trước đó."
+migrate-not-found: "&cKhông tìm thấy cơ sở dữ liệu PlayerPoints để di chuyển."
