@@ -1,11 +1,9 @@
 package vn.soramc.soracoin.service;
 
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import vn.soramc.soracoin.SoraCoinPlugin;
-import vn.soramc.soracoin.api.event.SoraCoinDepositEvent;
 import vn.soramc.soracoin.config.ConfigManager;
 import vn.soramc.soracoin.config.PackageManager;
 import vn.soramc.soracoin.hook.DiscordWebhookLogger;
@@ -101,7 +99,7 @@ public final class OfferAndPackageService {
             if (ex != null || offer == null) {
                 return;
             }
-            runSync(() -> {
+            Bukkit.getScheduler().runTask(plugin, () -> {
                 Player online = Bukkit.getPlayer(playerUuid);
                 if (online != null && online.isOnline()) {
                     notifyPlayerNewOffer(online, offer);
@@ -159,7 +157,7 @@ public final class OfferAndPackageService {
                             p.uuid(), p.name(), tpl.id(), TextUtil.stripColor(tpl.displayName()),
                             tpl.priceVnd(), tpl.coinAmount(), now, now + hours * 3_600_000L
                     );
-                    runSync(() -> {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
                         Player online = Bukkit.getPlayer(p.uuid());
                         if (online != null && online.isOnline()) {
                             notifyPlayerNewOffer(online, created);
@@ -207,7 +205,7 @@ public final class OfferAndPackageService {
             }
         }, coinService.executor()).whenComplete((outcome, ex) -> {
             if (ex == null && outcome != null && outcome.success()) {
-                postGrantEffects(playerUuid, playerName, "offer_" + offerId, outcome, adminName, "PERSONAL_OFFER");
+                postGrantEffects(playerUuid, playerName, "offer_" + offerId, outcome, adminName);
             }
         });
     }
@@ -236,7 +234,7 @@ public final class OfferAndPackageService {
                     ))
                     .whenComplete((outcome, ex) -> {
                         if (ex == null && outcome != null && outcome.success()) {
-                            postGrantEffects(playerUuid, playerName, pkg.id(), outcome, adminName, "PACKAGE");
+                            postGrantEffects(playerUuid, playerName, pkg.id(), outcome, adminName);
                         }
                     });
         }
@@ -260,7 +258,7 @@ public final class OfferAndPackageService {
             }
         }, coinService.executor()).whenComplete((outcome, ex) -> {
             if (ex == null && outcome != null && outcome.success()) {
-                postGrantEffects(playerUuid, playerName, pkg.id(), outcome, adminName, "PACKAGE");
+                postGrantEffects(playerUuid, playerName, pkg.id(), outcome, adminName);
             }
         });
     }
@@ -286,33 +284,9 @@ public final class OfferAndPackageService {
         }, coinService.executor());
     }
 
-    private void postGrantEffects(
-            UUID playerUuid,
-            String playerName,
-            String packId,
-            PackageGrantOutcome outcome,
-            String adminName,
-            String source
-    ) {
-        runSync(() -> {
-            // 1. Fire official SoraCoinDepositEvent after DB commit so SoraNap (and other plugins) handle it natively
-            SoraCoinDepositEvent depositEvent = new SoraCoinDepositEvent(
-                    playerUuid,
-                    playerName,
-                    outcome.totalCoins(),
-                    outcome.instantCoins(),
-                    outcome.priceVnd(),
-                    packId,
-                    outcome.packageName(),
-                    adminName,
-                    source,
-                    true,
-                    false
-            );
-            Bukkit.getPluginManager().callEvent(depositEvent);
-            boolean externalHandled = depositEvent.isHandledByExternalBroadcast();
-
-            // 2. Trigger configured external console commands (skip legacy "nap admin trigger" if SoraNap already handled the event)
+    private void postGrantEffects(UUID playerUuid, String playerName, String packId, PackageGrantOutcome outcome, String adminName) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            // 1. Trigger configured SoraNap / external milestone commands (sanitized)
             String safePlayer = sanitizePlayerToken(playerName);
             String safePackId = sanitizeArgToken(packId);
             String safePackName = sanitizeControlChars(outcome.packageName());
@@ -338,16 +312,13 @@ public final class OfferAndPackageService {
                 if (cmd.startsWith("/")) {
                     cmd = cmd.substring(1).trim();
                 }
-                if (externalHandled && isLegacySoraNapTriggerCommand(cmd)) {
-                    continue;
-                }
                 if (!cmd.isBlank()) {
                     Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
                 }
             }
 
-            // 3. Server-wide broadcast (skipped if SoraNap already broadcast via SoraCoinDepositEvent to avoid duplicates)
-            if (!externalHandled && config.broadcastOnPackageGrant()) {
+            // 2. Server-wide broadcast (like SoraNap announcement)
+            if (config.broadcastOnPackageGrant()) {
                 String bc = config.msg("pack-grant-broadcast")
                         .replace("%player%", playerName)
                         .replace("%pack%", outcome.packageName())
@@ -414,21 +385,6 @@ public final class OfferAndPackageService {
         return mins + " phút";
     }
 
-    private static boolean isLegacySoraNapTriggerCommand(String cmd) {
-        if (cmd == null || cmd.isBlank()) {
-            return false;
-        }
-        String lower = cmd.trim().toLowerCase(java.util.Locale.ROOT);
-        int colonIdx = lower.indexOf(':');
-        if (colonIdx >= 0 && colonIdx < lower.indexOf(' ')) {
-            lower = lower.substring(colonIdx + 1);
-        }
-        return lower.startsWith("nap admin trigger ")
-                || lower.startsWith("nap admin notify ")
-                || lower.startsWith("soranap admin trigger ")
-                || lower.startsWith("soranap admin notify ");
-    }
-
     public static String sanitizePlayerToken(String name) {
         if (name == null) {
             return null;
@@ -440,16 +396,10 @@ public final class OfferAndPackageService {
         for (int i = 0; i < trimmed.length(); i++) {
             char c = trimmed.charAt(i);
             boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                    || (c >= '0' && c <= '9') || c == '_'
-                    || (i == 0 && (c == '.' || c == '*'))
-                    || (i > 0 && c == '-');
+                    || (c >= '0' && c <= '9') || c == '_' || (i == 0 && c == '.');
             if (!ok) {
                 return null;
             }
-        }
-        // Reject single-char prefix-only names like "." or "*"
-        if (trimmed.length() == 1 && (trimmed.charAt(0) == '.' || trimmed.charAt(0) == '*')) {
-            return null;
         }
         return trimmed;
     }
@@ -478,15 +428,5 @@ public final class OfferAndPackageService {
             long newBalance,
             int totalDays
     ) {
-    }
-
-    private void runSync(Runnable task) {
-        if (!plugin.isEnabled()) {
-            return;
-        }
-        try {
-            Bukkit.getScheduler().runTask(plugin, task);
-        } catch (IllegalPluginAccessException ignored) {
-        }
     }
 }

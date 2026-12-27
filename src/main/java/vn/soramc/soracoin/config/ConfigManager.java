@@ -66,15 +66,15 @@ public final class ConfigManager {
     }
 
     public String defaultDepositReason() {
-        return config().getString("general.default-deposit-reason", "Không có");
+        return config().getString("general.default-deposit-reason", "Nạp ngày {date} ({time})");
     }
 
     public String defaultGiveReason() {
-        return config().getString("general.default-give-reason", "Không có");
+        return config().getString("general.default-give-reason", "Admin cộng ngày {date} ({time})");
     }
 
     public String defaultTakeReason() {
-        return config().getString("general.default-take-reason", "Không có");
+        return config().getString("general.default-take-reason", "Tiêu dùng ngày {date} ({time})");
     }
 
     public double payTaxRate() {

@@ -18,7 +18,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,9 +32,7 @@ public final class CoinService {
     private final DiscordWebhookLogger webhook;
     private final ExecutorService dbExecutor;
 
-    private final Object cacheLock = new Object();
     private final Map<UUID, AccountData> cache = new ConcurrentHashMap<>();
-    private final Set<UUID> onlineUsers = ConcurrentHashMap.newKeySet();
     private volatile List<TopEntry> topBalanceCache = Collections.emptyList();
     private volatile List<TopEntry> topDepositedCache = Collections.emptyList();
 
@@ -76,43 +73,28 @@ public final class CoinService {
         }
     }
 
+    public boolean isCached(UUID uuid) {
+        return uuid != null && cache.containsKey(uuid);
+    }
+
     public AccountData getCachedAccount(UUID uuid) {
         return cache.getOrDefault(uuid, AccountData.empty(uuid, ""));
     }
 
     public void putCache(AccountData data) {
         if (data != null) {
-            synchronized (cacheLock) {
-                cache.put(data.uuid(), data);
-            }
+            cache.put(data.uuid(), data);
         }
     }
 
     public void putCacheIfPresent(AccountData data) {
         if (data != null) {
-            synchronized (cacheLock) {
-                if (onlineUsers.contains(data.uuid())) {
-                    cache.put(data.uuid(), data);
-                }
-            }
-        }
-    }
-
-    public void markOnline(UUID uuid) {
-        if (uuid != null) {
-            synchronized (cacheLock) {
-                onlineUsers.add(uuid);
-            }
+            cache.computeIfPresent(data.uuid(), (k, old) -> data);
         }
     }
 
     public void evictCache(UUID uuid) {
-        if (uuid != null) {
-            synchronized (cacheLock) {
-                onlineUsers.remove(uuid);
-                cache.remove(uuid);
-            }
-        }
+        cache.remove(uuid);
     }
 
     public List<TopEntry> getCachedTopBalance() {
@@ -138,11 +120,7 @@ public final class CoinService {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 AccountData data = storage.getOrCreateAccount(uuid, username);
-                synchronized (cacheLock) {
-                    if (onlineUsers.contains(uuid)) {
-                        cache.put(uuid, data);
-                    }
-                }
+                cache.put(uuid, data);
                 return data;
             } catch (SQLException ex) {
                 plugin.getLogger().severe("Failed to load account " + uuid + ": " + ex.getMessage());
@@ -151,19 +129,13 @@ public final class CoinService {
         }, dbExecutor);
     }
 
-    public CompletableFuture<AccountData> fetchAccountAsync(UUID uuid, String username) {
+    public CompletableFuture<Optional<AccountData>> findAccountByUuidAsync(UUID uuid) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                AccountData data = storage.getOrCreateAccount(uuid, username);
-                synchronized (cacheLock) {
-                    if (onlineUsers.contains(uuid)) {
-                        cache.put(uuid, data);
-                    }
-                }
-                return data;
+                return storage.findAccountByUuid(uuid);
             } catch (SQLException ex) {
-                plugin.getLogger().severe("Failed to fetch account " + uuid + ": " + ex.getMessage());
-                return AccountData.empty(uuid, username);
+                plugin.getLogger().warning("findAccountByUuidAsync failed: " + ex.getMessage());
+                return Optional.empty();
             }
         }, dbExecutor);
     }

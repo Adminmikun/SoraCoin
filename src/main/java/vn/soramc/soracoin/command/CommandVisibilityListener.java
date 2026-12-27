@@ -22,8 +22,12 @@ public final class CommandVisibilityListener implements Listener {
                 String lower = cmd.toLowerCase(Locale.ROOT);
                 return lower.equals("coin")
                         || lower.equals("soracoin")
+                        || lower.equals("points")
+                        || lower.equals("playerpoints")
                         || lower.equals("soracoin:coin")
-                        || lower.equals("soracoin:soracoin");
+                        || lower.equals("soracoin:soracoin")
+                        || lower.equals("soracoin:points")
+                        || lower.equals("soracoin:playerpoints");
             });
         }
     }

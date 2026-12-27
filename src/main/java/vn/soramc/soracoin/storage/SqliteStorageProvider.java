@@ -37,9 +37,8 @@ public final class SqliteStorageProvider implements StorageProvider {
             }
             String jdbcUrl = "jdbc:sqlite:" + dbFile.getAbsolutePath();
             connection = DriverManager.getConnection(jdbcUrl);
-            try {
-                connection.setAutoCommit(true);
-                try (Statement st = connection.createStatement()) {
+            connection.setAutoCommit(true);
+            try (Statement st = connection.createStatement()) {
                 st.execute("PRAGMA journal_mode=WAL;");
                 st.execute("PRAGMA synchronous=NORMAL;");
                 st.execute("PRAGMA foreign_keys=ON;");
@@ -131,10 +130,6 @@ public final class SqliteStorageProvider implements StorageProvider {
                         );
                         """);
                 st.execute("CREATE INDEX IF NOT EXISTS idx_sc_subs_player_status ON sc_subscriptions(player_uuid, status);");
-                }
-            } catch (SQLException ex) {
-                resetBrokenConnection();
-                throw ex;
             }
         }
     }

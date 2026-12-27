@@ -48,11 +48,6 @@ public final class DiscordWebhookLogger {
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
             return;
         }
-        int port = uri.getPort();
-        if (port != -1 && port != 443) {
-            plugin.getLogger().warning("Rejected Discord webhook with non-standard port: " + port);
-            return;
-        }
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         if (!host.equals("discord.com") && !host.equals("discordapp.com")
                 && !host.endsWith(".discord.com") && !host.endsWith(".discordapp.com")) {

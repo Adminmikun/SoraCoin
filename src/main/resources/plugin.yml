@@ -4,9 +4,10 @@ main: vn.soramc.soracoin.SoraCoinPlugin
 api-version: '26.2'
 author: SoraMC
 description: He thong tien te nap Sora Coin, Vi GUI, Lich Su Nap/Tieu, Top Coin, The Nap Ngay va Thinh Uu Dai Rieng cho SoraMC.
+provides:
+  - PlayerPoints
 softdepend:
   - PlaceholderAPI
-  - PlayerPoints
 
 commands:
   coin:
@@ -14,6 +15,8 @@ commands:
     usage: /coin
     aliases:
       - soracoin
+      - points
+      - playerpoints
 
 permissions:
   soracoin.use:

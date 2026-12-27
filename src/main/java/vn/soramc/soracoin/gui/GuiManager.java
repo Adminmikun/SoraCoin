@@ -3,7 +3,6 @@ package vn.soramc.soracoin.gui;
 import com.destroystokyo.paper.profile.PlayerProfile;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -89,7 +88,7 @@ public final class GuiManager {
         CompletableFuture.allOf(accFuture, rankFuture).thenRun(() -> {
             AccountData acc = accFuture.join();
             CoinService.RankSnapshot rank = rankFuture.join();
-            runSync(() -> {
+            Bukkit.getScheduler().runTask(plugin, () -> {
                 if (!player.isOnline() || !isCurrentToken(uuid, token)) {
                     return;
                 }
@@ -187,7 +186,7 @@ public final class GuiManager {
         long token = nextOpenToken(uuid);
         int pageSize = Math.max(1, Math.min(36, config.historyPageSize()));
         coinService.getHistoryPageAsync(uuid, incoming, page, pageSize).thenAccept(hp ->
-                runSync(() -> {
+                Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline() || !isCurrentToken(uuid, token)) {
                         return;
                     }
@@ -264,7 +263,7 @@ public final class GuiManager {
             AccountData myAcc = accFuture.join();
             CoinService.RankSnapshot myRank = rankFuture.join();
 
-            runSync(() -> {
+            Bukkit.getScheduler().runTask(plugin, () -> {
                 if (!player.isOnline() || !isCurrentToken(uuid, token)) {
                     return;
                 }
@@ -361,7 +360,7 @@ public final class GuiManager {
         all.addAll(dealFutures.values());
 
         CompletableFuture.allOf(all.toArray(new CompletableFuture[0])).thenRun(() ->
-                runSync(() -> {
+                Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline() || !isCurrentToken(uuid, token)) {
                         return;
                     }
@@ -525,7 +524,7 @@ public final class GuiManager {
         all.addAll(subFutures.values());
 
         CompletableFuture.allOf(all.toArray(new CompletableFuture[0])).thenRun(() ->
-                runSync(() -> {
+                Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!admin.isOnline() || !isCurrentToken(adminUuid, token)) {
                         return;
                     }
@@ -594,7 +593,7 @@ public final class GuiManager {
     public void openAdminPlayerDetail(Player admin, UUID targetUuid, String targetName) {
         UUID adminUuid = admin.getUniqueId();
         long token = nextOpenToken(adminUuid);
-        CompletableFuture<AccountData> accFuture = coinService.fetchAccountAsync(targetUuid, targetName);
+        CompletableFuture<AccountData> accFuture = coinService.loadAccountAsync(targetUuid, targetName);
         CompletableFuture<Optional<PersonalOffer>> offerFuture = offerService.getActiveOfferAsync(targetUuid);
         CompletableFuture<List<DailySubscription>> subsFuture = offerService.getActiveSubscriptionsAsync(targetUuid);
 
@@ -603,7 +602,7 @@ public final class GuiManager {
             Optional<PersonalOffer> offerOpt = offerFuture.join();
             List<DailySubscription> subs = subsFuture.join();
 
-            runSync(() -> {
+            Bukkit.getScheduler().runTask(plugin, () -> {
                 if (!admin.isOnline() || !isCurrentToken(adminUuid, token)) {
                     return;
                 }
@@ -756,7 +755,7 @@ public final class GuiManager {
 
     private Void handleAsyncFailure(Player player, String context, Throwable ex) {
         plugin.getLogger().log(Level.SEVERE, "[SoraCoin] " + context, ex);
-        runSync(() -> {
+        Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
                 player.sendMessage(TextUtil.color(config.msg("database-error")));
             }
@@ -823,15 +822,5 @@ public final class GuiManager {
             case "ADMIN_RESET" -> "Admin Reset";
             default -> raw;
         };
-    }
-
-    private void runSync(Runnable task) {
-        if (!plugin.isEnabled()) {
-            return;
-        }
-        try {
-            Bukkit.getScheduler().runTask(plugin, task);
-        } catch (IllegalPluginAccessException ignored) {
-        }
     }
 }

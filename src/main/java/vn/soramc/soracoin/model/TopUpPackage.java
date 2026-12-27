@@ -30,12 +30,6 @@ public record TopUpPackage(
         }
         long sum = 0L;
         for (Long c : dailyCoins) {
-            if (c == null || c <= 0L) {
-                continue;
-            }
-            if (sum > Long.MAX_VALUE - c) {
-                return Long.MAX_VALUE;
-            }
             sum += c;
         }
         return sum;

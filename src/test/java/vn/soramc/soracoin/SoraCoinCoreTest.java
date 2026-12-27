@@ -3,12 +3,8 @@ package vn.soramc.soracoin;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import vn.soramc.soracoin.model.TopUpPackage;
 import vn.soramc.soracoin.model.TransactionType;
 import vn.soramc.soracoin.storage.SqliteStorageProvider;
-import vn.soramc.soracoin.api.event.SoraCoinDepositEvent;
-import vn.soramc.soracoin.command.CoinCommand;
-import vn.soramc.soracoin.service.OfferAndPackageService;
 import vn.soramc.soracoin.util.TimeUtil;
 
 import java.nio.file.Path;
@@ -119,61 +115,6 @@ class SoraCoinCoreTest {
         } finally {
             db.close();
         }
-    }
-
-
-    @Test
-    void testMutationFlagsSilentAndReason() {
-        var f1 = CoinCommand.parseMutationFlags(new String[]{"give", "Steve", "50", "--deposit", "--silent"}, 3);
-        assertTrue(f1.deposit());
-        assertTrue(f1.silent());
-        assertEquals("", f1.reason());
-
-        var f2 = CoinCommand.parseMutationFlags(new String[]{"give", "Steve", "50", "--nobroadcast", "--reason", "\"Đền", "bù", "lỗi\""}, 3);
-        assertFalse(f2.deposit());
-        assertTrue(f2.silent());
-        assertEquals("Đền bù lỗi", f2.reason());
-
-        assertThrows(IllegalArgumentException.class, () ->
-                CoinCommand.parseMutationFlags(new String[]{"give", "Steve", "50", "--reason", "--silent"}, 3));
-        assertThrows(IllegalArgumentException.class, () ->
-                CoinCommand.parseMutationFlags(new String[]{"give", "Steve", "50", "--unknownflag"}, 3));
-    }
-
-    @Test
-    void testTopUpPackageTotalCoinsSaturating() {
-        TopUpPackage overflowPkg = new TopUpPackage(
-                "test", 10, null, "Test", 1000L, 0L,
-                java.util.Arrays.asList(Long.MAX_VALUE - 5L, 100L, null, -10L),
-                List.of(), "", List.of()
-        );
-        assertEquals(Long.MAX_VALUE, overflowPkg.totalCoins());
-    }
-
-    @Test
-    void testSanitizePlayerTokenJavaAndBedrock() {
-        assertEquals("Steve_123", OfferAndPackageService.sanitizePlayerToken("Steve_123"));
-        assertEquals(".BedrockPlayer", OfferAndPackageService.sanitizePlayerToken(".BedrockPlayer"));
-        assertEquals("*Bedrock_User", OfferAndPackageService.sanitizePlayerToken("*Bedrock_User"));
-        assertEquals("Player-One", OfferAndPackageService.sanitizePlayerToken("Player-One"));
-        assertNull(OfferAndPackageService.sanitizePlayerToken("-leadingDash"));
-        assertNull(OfferAndPackageService.sanitizePlayerToken("."));
-        assertNull(OfferAndPackageService.sanitizePlayerToken("*"));
-        assertNull(OfferAndPackageService.sanitizePlayerToken("Steve; op me"));
-    }
-
-    @Test
-    void testDepositEventBroadcastHandover() {
-        UUID u = UUID.randomUUID();
-        SoraCoinDepositEvent ev = new SoraCoinDepositEvent(u, "Steve", 100L, 16L, 50000L, "the_tuan", "Gói Thẻ Tuần", "Admin", "PACKAGE", true, false);
-        assertEquals(100L, ev.getCoinsAdded());
-        assertEquals(16L, ev.getInstantCoins());
-        assertEquals(50000L, ev.getPriceVnd());
-        assertTrue(ev.isCountsAsDeposit());
-        assertFalse(ev.isSilent());
-        assertFalse(ev.isHandledByExternalBroadcast());
-        ev.setHandledByExternalBroadcast(true);
-        assertTrue(ev.isHandledByExternalBroadcast());
     }
 
     private static boolean isMissingNativeSqlite(Throwable ex) {

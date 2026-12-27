@@ -1,7 +1,6 @@
 package vn.soramc.soracoin.gui;
 
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -60,7 +59,6 @@ public final class GuiListener implements Listener {
         UUID uuid = p.getUniqueId();
         String name = p.getName();
 
-        coinService.markOnline(uuid);
         coinService.loadAccountAsync(uuid, name)
                 .exceptionally(ex -> {
                     plugin.getLogger().log(Level.WARNING, "[SoraCoin] Lỗi tải tài khoản khi đăng nhập cho " + name, ex);
@@ -72,7 +70,7 @@ public final class GuiListener implements Listener {
             if (claimed.isEmpty()) {
                 return;
             }
-            runSyncLater(() -> {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!p.isOnline()) {
                     return;
                 }
@@ -97,7 +95,7 @@ public final class GuiListener implements Listener {
                 return;
             }
             PersonalOffer o = opt.get();
-            runSyncLater(() -> {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!p.isOnline()) {
                     return;
                 }
@@ -239,7 +237,7 @@ public final class GuiListener implements Listener {
             String cmd = pkg.playerCommand().startsWith("/")
                     ? pkg.playerCommand().substring(1)
                     : pkg.playerCommand();
-            runSyncLater(() -> {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (player.isOnline()) {
                     player.performCommand(cmd);
                 }
@@ -258,7 +256,7 @@ public final class GuiListener implements Listener {
         if (slot == 11) {
             player.closeInventory();
             offerService.getActiveOfferAsync(player.getUniqueId()).thenAccept(opt ->
-                    runSync(() -> {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
                         if (!player.isOnline()) {
                             return;
                         }
@@ -284,7 +282,7 @@ public final class GuiListener implements Listener {
         // Slots 13..15: Claim due daily cards (in case player stayed online past 00:00 UTC+7)
         if (slot >= 13 && slot <= 15) {
             offerService.claimDueDailyCardsAsync(player.getUniqueId(), player.getName()).thenAccept(claimed ->
-                    runSync(() -> {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
                         if (!player.isOnline()) {
                             return;
                         }
@@ -344,7 +342,7 @@ public final class GuiListener implements Listener {
         coinService.purchaseDealAsync(
                 deal.id(), deal.displayName(), player.getUniqueId(), playerName,
                 deal.price(), deal.maxPerPlayer(), deal.globalStock()
-        ).thenAccept(res -> runSync(() -> {
+        ).thenAccept(res -> Bukkit.getScheduler().runTask(plugin, () -> {
             switch (res.outcome()) {
                 case SUCCESS -> {
                     String safePlayer = OfferAndPackageService.sanitizePlayerToken(playerName);
@@ -398,7 +396,7 @@ public final class GuiListener implements Listener {
             }
         })).exceptionally(ex -> {
             plugin.getLogger().log(Level.SEVERE, "[SoraCoin] Lỗi mua gói ưu đãi " + deal.id() + " cho " + playerName, ex);
-            runSync(() -> {
+            Bukkit.getScheduler().runTask(plugin, () -> {
                 if (player.isOnline()) {
                     player.sendMessage(TextUtil.color(config.msg("database-error")));
                 }
@@ -449,7 +447,7 @@ public final class GuiListener implements Listener {
         // Slot 11: Click active Personal Flash Offer -> open Confirm Grant GUI
         if (slot == 11) {
             offerService.getActiveOfferAsync(targetUuid).thenAccept(opt ->
-                    runSync(() -> {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
                         if (!admin.isOnline()) {
                             return;
                         }
@@ -478,7 +476,7 @@ public final class GuiListener implements Listener {
                 return;
             }
             offerService.dropOfferAsync(targetUuid, targetName, tpl).thenAccept(created ->
-                    runSync(() -> {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
                         if (!admin.isOnline()) {
                             return;
                         }
@@ -491,7 +489,7 @@ public final class GuiListener implements Listener {
                     })
             ).exceptionally(ex -> {
                 plugin.getLogger().log(Level.SEVERE, "[SoraCoin] Lỗi thả thính từ GUI Admin cho " + targetName, ex);
-                runSync(() -> {
+                Bukkit.getScheduler().runTask(plugin, () -> {
                     if (admin.isOnline()) {
                         admin.sendMessage(TextUtil.color(config.msg("database-error")));
                     }
@@ -552,7 +550,7 @@ public final class GuiListener implements Listener {
                 return;
             }
             offerService.grantPersonalOfferAsync(offerId, targetUuid, targetName, admin.getName())
-                    .thenAccept(outcome -> runSync(() -> {
+                    .thenAccept(outcome -> Bukkit.getScheduler().runTask(plugin, () -> {
                         if (!admin.isOnline()) {
                             return;
                         }
@@ -567,7 +565,7 @@ public final class GuiListener implements Listener {
                     }))
                     .exceptionally(ex -> {
                         plugin.getLogger().log(Level.SEVERE, "[SoraCoin] Lỗi cấp ưu đãi riêng từ GUI Admin", ex);
-                        runSync(() -> {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
                             if (admin.isOnline()) {
                                 admin.sendMessage(TextUtil.color(config.msg("database-error")));
                             }
@@ -581,7 +579,7 @@ public final class GuiListener implements Listener {
                 return;
             }
             offerService.grantTopUpPackageAsync(targetUuid, targetName, pkg, admin.getName())
-                    .thenAccept(outcome -> runSync(() -> {
+                    .thenAccept(outcome -> Bukkit.getScheduler().runTask(plugin, () -> {
                         if (!admin.isOnline()) {
                             return;
                         }
@@ -596,7 +594,7 @@ public final class GuiListener implements Listener {
                     }))
                     .exceptionally(ex -> {
                         plugin.getLogger().log(Level.SEVERE, "[SoraCoin] Lỗi cấp gói nạp từ GUI Admin", ex);
-                        runSync(() -> {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
                             if (admin.isOnline()) {
                                 admin.sendMessage(TextUtil.color(config.msg("database-error")));
                             }
@@ -613,25 +611,5 @@ public final class GuiListener implements Listener {
             return false;
         }
         return true;
-    }
-
-    private void runSync(Runnable task) {
-        if (!plugin.isEnabled()) {
-            return;
-        }
-        try {
-            Bukkit.getScheduler().runTask(plugin, task);
-        } catch (IllegalPluginAccessException ignored) {
-        }
-    }
-
-    private void runSyncLater(Runnable task, long delayTicks) {
-        if (!plugin.isEnabled()) {
-            return;
-        }
-        try {
-            Bukkit.getScheduler().runTaskLater(plugin, task, delayTicks);
-        } catch (IllegalPluginAccessException ignored) {
-        }
     }
 }

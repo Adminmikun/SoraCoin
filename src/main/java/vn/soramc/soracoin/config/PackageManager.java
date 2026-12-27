@@ -110,8 +110,8 @@ public final class PackageManager {
                     continue;
                 }
                 int rawSlot = sec.getInt("slot", -1);
-                if (rawSlot < 27 || rawSlot >= 45) {
-                    plugin.getLogger().warning("packages.yml: promo-deals." + key + " has invalid slot " + rawSlot + " (must be 27..44, skipping).");
+                if (rawSlot < 0 || rawSlot >= 45) {
+                    plugin.getLogger().warning("packages.yml: promo-deals." + key + " has invalid slot " + rawSlot + " (must be 0..44, skipping).");
                     continue;
                 }
                 if (!usedDealSlots.add(rawSlot)) {

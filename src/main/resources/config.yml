@@ -1,5 +1,5 @@
 # ==========================================
-# SoraCoin v1.0.1 - Cau Hinh Chinh
+# SoraCoin v1.0.0 - Cau Hinh Chinh
 # Server: SoraMC (Leaf/Paper 26.2, Java 25)
 # Mui gio mac dinh: Asia/Ho_Chi_Minh (UTC+7)
 # ==========================================
@@ -8,11 +8,11 @@ general:
   timezone: "Asia/Ho_Chi_Minh"
   currency-name: "Sora Coin"
   currency-short: "SC"
-  # Ghi chu mac dinh khi Admin khong nhap --reason (neu Admin co nhap --reason "..." se luu dung noi dung Admin viet)
-  # Bien ho tro neu tu viet: {date} (dd/MM/yyyy), {time} (HH:mm), {datetime} (HH:mm dd/MM/yyyy)
-  default-deposit-reason: "Không có"
-  default-give-reason: "Không có"
-  default-take-reason: "Không có"
+  # Mau ly do mac dinh khi cong coin co co --deposit ma khong ghi --reason
+  # Bien ho tro: {date} (dd/MM/yyyy), {time} (HH:mm), {datetime} (HH:mm dd/MM/yyyy)
+  default-deposit-reason: "Nạp ngày {date} ({time})"
+  default-give-reason: "Admin cộng ngày {date} ({time})"
+  default-take-reason: "Tiêu dùng ngày {date} ({time})"
   # Thue chuyen khoan (/coin pay), 0.0 = mien thue, 0.05 = 5%
   pay-tax-rate: 0.0
   min-pay-amount: 1
@@ -28,12 +28,11 @@ storage:
 
 package-grant:
   # Phat thong bao toan server khi Admin cap goi nap / uu dai rieng (/coin givepack hoac GUI /coin manage)
-  # Luu y: Khi cai chung SoraNap v2.0.1+, SoraNap tu dong nhan su kien SoraCoinDepositEvent de phat thong bao + buff + li xi
-  # va tu dong chan broadcast trung lap tu SoraCoin (khong can them lenh "nap admin trigger" vao danh sach ben duoi).
   broadcast-on-grant: true
-  # Danh sach lenh Console bo sung chay khi Admin cap goi nap (de trong neu dung tich hop tu dong voi SoraNap v2.0.1+)
+  # Danh sach lenh Console chay DONG THOI khi Admin cap goi nap (kich hoat thong bao, buff 30p va li xi SoraNap v2.0.0 - KHONG cong trung coin)
   # Bien ho tro: %player%, %price_vnd% (hoac %vnd%), %coins% (hoac %coin%), %instant_coin%, %pack_id%, %package_name% (hoac %pack_name%)
-  on-package-grant-commands: []
+  on-package-grant-commands:
+    - "nap admin trigger %player% %price_vnd%"
 
 flash-offers:
   # Tu dong tha thinh uu dai rieng ngau nhien cho tung nguoi choi (kieu Thinh Free Fire)

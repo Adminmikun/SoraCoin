@@ -1,7 +1,6 @@
 package vn.soramc.soracoin.command;
 
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -11,7 +10,6 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import vn.soramc.soracoin.SoraCoinPlugin;
-import vn.soramc.soracoin.api.event.SoraCoinDepositEvent;
 import vn.soramc.soracoin.config.ConfigManager;
 import vn.soramc.soracoin.config.PackageManager;
 import vn.soramc.soracoin.gui.GuiManager;
@@ -138,11 +136,11 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(TextUtil.color("&c/coin admin offer <tên> [offer_id] &7- Thả thính ưu đãi riêng (12-24h)"));
         }
         if (sender.hasPermission("soracoin.admin.give")) {
-            sender.sendMessage(TextUtil.color("&c/coin give <tên> <số> [--deposit] [--silent] [--reason \"...\"]"));
-            sender.sendMessage(TextUtil.color("&c/coin giveall <số> [--deposit] [--silent] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color("&c/coin give <tên> <số> [--deposit] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color("&c/coin giveall <số> [--deposit] [--reason \"...\"]"));
         }
         if (sender.hasPermission("soracoin.admin.take")) {
-            sender.sendMessage(TextUtil.color("&c/coin take <tên> <số> [--spend] [--silent] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color("&c/coin take <tên> <số> [--spend] [--reason \"...\"]"));
         }
         if (sender.hasPermission("soracoin.admin.set")) {
             sender.sendMessage(TextUtil.color("&c/coin set <tên> <số> &8| &c/coin reset <tên>"));
@@ -180,7 +178,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                 return;
             }
             TargetIdentity t = opt.get();
-            coinService.fetchAccountAsync(t.uuid(), t.name())
+            coinService.loadAccountAsync(t.uuid(), t.name())
                     .thenAccept(acc -> runSync(() -> sendSafe(sender, config.msg("balance-other")
                             .replace("%player%", acc.username())
                             .replace("%balance%", TextUtil.formatNumber(acc.balance()))
@@ -378,7 +376,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 3) {
-            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin give <tên> <số> [--deposit] [--silent] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin give <tên> <số> [--deposit] [--reason \"...\"]"));
             return;
         }
         long amount = parsePositiveLong(args[2]);
@@ -418,24 +416,11 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                                 .replace("%balance%", TextUtil.formatNumber(res.newBalance()))
                                 .replace("%reason%", shownReason));
                         Player online = Bukkit.getPlayer(target.uuid());
-                        if (online != null && !flags.silent()) {
+                        if (online != null) {
                             online.sendMessage(TextUtil.color(config.msg("admin-give-target")
                                     .replace("%amount%", TextUtil.formatNumber(amount))
                                     .replace("%reason%", shownReason)));
                         }
-                        Bukkit.getPluginManager().callEvent(new SoraCoinDepositEvent(
-                                target.uuid(),
-                                target.name(),
-                                amount,
-                                amount,
-                                0L,
-                                "",
-                                "",
-                                sender.getName(),
-                                "GIVE",
-                                flags.deposit(),
-                                flags.silent()
-                        ));
                     }))
                     .exceptionally(ex -> handleAsyncError(sender, "Lỗi cộng coin cho " + target.name(), ex));
         })).exceptionally(ex -> handleAsyncError(sender, "Lỗi tìm người chơi " + args[1], ex));
@@ -447,7 +432,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin giveall <số> [--deposit] [--silent] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin giveall <số> [--deposit] [--reason \"...\"]"));
             return;
         }
         long amount = parsePositiveLong(args[1]);
@@ -470,16 +455,13 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         );
         List<Player> onlinePlayers = new ArrayList<>(Bukkit.getOnlinePlayers());
         List<CompletableFuture<Boolean>> futures = new ArrayList<>(onlinePlayers.size());
-        // Intentionally does not fire per-player SoraCoinDepositEvent to avoid server-wide buff/broadcast spam
         for (Player p : onlinePlayers) {
             CompletableFuture<Boolean> f = coinService.giveAsync(p.getUniqueId(), p.getName(), amount, flags.deposit(), sender.getName(), flags.reason())
                     .thenApply(res -> {
                         if (res.success()) {
-                            if (!flags.silent()) {
-                                runSync(() -> sendIfOnline(p, config.msg("admin-give-target")
-                                        .replace("%amount%", TextUtil.formatNumber(amount))
-                                        .replace("%reason%", shownReason)));
-                            }
+                            runSync(() -> sendIfOnline(p, config.msg("admin-give-target")
+                                    .replace("%amount%", TextUtil.formatNumber(amount))
+                                    .replace("%reason%", shownReason)));
                             return true;
                         }
                         return false;
@@ -506,7 +488,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 3) {
-            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin take <tên> <số> [--spend] [--silent] [--reason \"...\"]"));
+            sender.sendMessage(TextUtil.color(config.prefix() + "&eCách dùng: &f/coin take <tên> <số> [--spend] [--reason \"...\"]"));
             return;
         }
         long amount = parsePositiveLong(args[2]);
@@ -551,7 +533,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                                 .replace("%balance%", TextUtil.formatNumber(res.newBalance()))
                                 .replace("%reason%", shownReason));
                         Player online = Bukkit.getPlayer(target.uuid());
-                        if (online != null && !flags.silent()) {
+                        if (online != null) {
                             online.sendMessage(TextUtil.color(config.msg("admin-take-target")
                                     .replace("%amount%", TextUtil.formatNumber(amount))
                                     .replace("%reason%", shownReason)));
@@ -624,7 +606,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                 return;
             }
             TargetIdentity target = opt.get();
-            coinService.fetchAccountAsync(target.uuid(), target.name())
+            coinService.loadAccountAsync(target.uuid(), target.name())
                     .thenAccept(acc -> runSync(() ->
                             Bukkit.broadcast(TextUtil.color(config.msg("broadcast-balance")
                                     .replace("%player%", acc.username())
@@ -846,20 +828,12 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
             return filterPrefix(offerIds, args[3]);
         }
 
-        if (args.length >= 2 && args[args.length - 2].equalsIgnoreCase("--reason")) {
-            return Collections.emptyList();
-        }
-
         if (args.length >= 4 && sub.equals("give") && sender.hasPermission("soracoin.admin.give")) {
-            return filterPrefix(List.of("--deposit", "--silent", "--reason"), args[args.length - 1]);
-        }
-
-        if (args.length >= 3 && sub.equals("giveall") && sender.hasPermission("soracoin.admin.give")) {
-            return filterPrefix(List.of("--deposit", "--silent", "--reason"), args[args.length - 1]);
+            return filterPrefix(List.of("--deposit", "--reason"), args[args.length - 1]);
         }
 
         if (args.length >= 4 && sub.equals("take") && sender.hasPermission("soracoin.admin.take")) {
-            return filterPrefix(List.of("--spend", "--silent", "--reason"), args[args.length - 1]);
+            return filterPrefix(List.of("--spend", "--reason"), args[args.length - 1]);
         }
 
         return Collections.emptyList();
@@ -886,13 +860,7 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
     }
 
     private void runSync(Runnable task) {
-        if (!plugin.isEnabled()) {
-            return;
-        }
-        try {
-            Bukkit.getScheduler().runTask(plugin, task);
-        } catch (IllegalPluginAccessException ignored) {
-        }
+        Bukkit.getScheduler().runTask(plugin, task);
     }
 
     private Void handleAsyncError(CommandSender sender, String context, Throwable ex) {
@@ -953,11 +921,10 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
         return out;
     }
 
-    public static ParsedMutationFlags parseMutationFlags(String[] args, int startIdx) {
+    private static ParsedMutationFlags parseMutationFlags(String[] args, int startIdx) {
         List<String> tokens = tokenizeQuoted(args, startIdx);
         boolean deposit = false;
         boolean spend = false;
-        boolean silent = false;
         List<String> reasonParts = new ArrayList<>();
 
         for (int i = 0; i < tokens.size(); i++) {
@@ -966,20 +933,16 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
                 deposit = true;
             } else if (tok.equalsIgnoreCase("--spend")) {
                 spend = true;
-            } else if (tok.equalsIgnoreCase("--silent") || tok.equalsIgnoreCase("--nobroadcast")) {
-                silent = true;
             } else if (tok.equalsIgnoreCase("--reason")) {
                 if (i + 1 >= tokens.size() || tokens.get(i + 1).startsWith("--")) {
-                    throw new IllegalArgumentException("Thiếu nội dung sau --reason (ví dụ: --reason \"Thưởng sự kiện\").");
+                    throw new IllegalArgumentException("Thiếu nội dung sau --reason (ví dụ: --reason \"Nạp ngày {date}\").");
                 }
                 reasonParts.add(tokens.get(++i));
-            } else if (tok.startsWith("--")) {
-                throw new IllegalArgumentException("Cờ không hợp lệ: " + tok);
             } else {
                 reasonParts.add(tok);
             }
         }
-        return new ParsedMutationFlags(deposit, spend, silent, String.join(" ", reasonParts).trim());
+        return new ParsedMutationFlags(deposit, spend, String.join(" ", reasonParts).trim());
     }
 
     private static List<String> onlineNames(String prefix) {
@@ -1004,6 +967,6 @@ public final class CoinCommand implements CommandExecutor, TabCompleter {
     private record TargetIdentity(UUID uuid, String name) {
     }
 
-    public record ParsedMutationFlags(boolean deposit, boolean spend, boolean silent, String reason) {
+    private record ParsedMutationFlags(boolean deposit, boolean spend, String reason) {
     }
 }
